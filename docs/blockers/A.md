@@ -1166,3 +1166,26 @@ until the dungeon is entered).  The DP tiles are **small perspective segments** 
 (dump it after the dungeon loads, or decode the loader loop that fills it), then the compose
 should reproduce `ref/oracle/dungeon_slot1_forward.png`.  Not guessable from the static
 image alone.
+
+### BLK-A005 — CLARIFICATION + REAL RENDERER (2026-11-24, from analysis/lof.asm)
+**Retract** the "fabricated tables / wrong 0x2682 offsets" claim above.  The slot
+tables ARE the original offsets: X `cs:[0x25DA]`, Y `cs:[0x2612]`, T `cs:[0x264A]`.
+They are not at linear 0x126DA because the drawer runs with **CS=0x11A3**, so
+cs:0x25DA = linear 0x13FAA (exactly where the kXab/kYab/kTab words live).  My
+"fabricated" verdict was a linear-vs-segment mistake.
+The real renderer (image offsets in `analysis/lof.asm`):
+  * **base 0x3C24**: `al`=base id -> `[0x4130:0x49f3 + 6*al]`;
+  * **drawer A 0x3F52**: X@0x25DA Y@0x2612 T@0x264A, record-index = `T-0x0C`, call 0x42d7;
+  * **drawer B 0x3F84**: same tables, index = `T-0x22`;
+  * **drawer C 0x405E**: X@0x26E6 Y@0x271E T@0x2756, index = `T+0x30`;
+  * **extra drawers** 0x4138 (X@0x27C0), 0x4198 (X@0x28B6, index = `T`, ->[0x4a29]),
+    **0x428A** (X@0x2912, index = `T-9`) -- the port has only A/B/C;
+  * drawer **0x42d7**: `mul cx(6)`, `[0x4130:0x4a29 + 6*index]` -> image pointer.
+The `T-0x0C` etc. is a **record-table index**, not the file number; `0x4a29` maps
+it to a preloaded DP image (lazily filled when the dungeon's DP files load).  The
+raw `kTab` value happens to give the right file here (spawn tiled 98.7%); the
+`T-0x0C` offset double-applied regressed it to 91% -- so keep raw `kTab`.
+**Corridor still wrong** because: (a) base is **depth-selected** by `al` (port
+hardcodes DP001), (b) port lacks the 3 extra drawers, (c) the DP-index->file
+mapping needs the runtime 0x4a29 table.  All derivable from `lof.asm` -- a
+multi-part decode, not a one-line fix.  Depth-sprite still ships for the live view.

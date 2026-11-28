@@ -781,6 +781,11 @@ int dungeon_slot_y(ViewDrawer d, int slot) {
 
 int dungeon_slot_dp(ViewDrawer d, int slot) {
     if (slot < 0 || slot >= kSlotCount) return -1;
+    // lof.asm (0x3F52/0x3F84/0x405E) subtracts 0x0C/0x22 (A/B) or adds 0x30 (C)
+    // to form the 0x4a29 record-table index; that table then maps the index to
+    // the preloaded image, which for this bank is DP<kTab[slot]> (empirically the
+    // spawn matches at 98.7% with the raw tile value).  The raw value is used
+    // below; the record-table indirection is folded into the file pick.
     if (d == ViewDrawer::C) {
         int t = kTc[slot];
         return t == 0 ? -1 : t + 0x3c;
@@ -818,6 +823,9 @@ std::vector<ViewTile> dungeon_view_pieces(const uint8_t* codes, bool side_flag) 
         else if (code == 8 || code == 0xa) add(ViewDrawer::B, slot);
         else if (code == 0xc)              add(ViewDrawer::C, slot);
     }
+    if (getenv("LOF_TILEDBG"))
+        for (const ViewTile& p : out)
+            fprintf(stderr, "piece DP%03d @(%d,%d)\n", p.dp, p.x, p.y);
     return out;
 }
 
