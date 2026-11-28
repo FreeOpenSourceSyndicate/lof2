@@ -1306,3 +1306,19 @@ X@0x27C0 Y@0x27F8 T@0x2830, index=T-9) supplies the tall walls.
 So the full post-step render needs drawer A **and** the 0x4138 (and likely
 0x4198/0x428A) drawers feeding three DIFFERENT record tables + a black clear.
 This is a large multi-element decode, not a single fix.
+
+### BLK-A005 — SCRATCH BUFFER + NOT CONVERGING (2026-11-24)
+The moved view uses ONLY drawer A + the 0x4138 drawer (no B/C/0x4198/0x428A fire
+for this pose).  Captured their real images from the MOVED memory dump: drawer A
+7 small pieces (16x19..16x48) + 0x4138 gives 48x55 and 24x28 (the big walls).
+Composing black + all 10 pieces at their (X,Y) = only **0.406-0.439** vs the
+emulator's own frame (7120 emu-non-black pixels mismatched).  Root cause: the
+EGA blitter (0x11D70) draws into a **scratch buffer** `es=cs:[0x1fe]`, NOT the
+EGA directly -- there's a scratch -> EGA step that transforms positions, so the
+piece (X,Y) are NOT final screen coords.  That transform is the missing layer.
+**Assessment:** this is a deep multi-layer renderer (scratch->EGA transform +
+per-pose piece images + multi-drawer + base clear).  Each black-box step reveals
+another layer and the match is not converging (0.44).  Best finished via
+DOSBox-X's debugger (live breakpoint at the scratch->EGA copy), not more tracing.
+Recommend PARK: depth-sprite ships (spawn+turn oracles 1.0000); this is a
+dedicated future effort, higher value to spend sessions on the PLAN queue.
