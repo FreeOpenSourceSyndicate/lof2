@@ -1272,3 +1272,22 @@ overrides the cell.
 **Path to finish:** capture a moved-pose drawer trace (reliable load-then-move
 keying), or DOSBox-X's debugger.  The parse pipeline is ready once a moved
 frame's drawer range is traced.
+
+### BLK-A005 — BASE IS RECORD 3 (not DP001); POST-STEP VIEW CAPTURED (2026-11-24)
+Decisive findings from the moved-pose trace (`LOF_KEYAT=0:0x18,8:0x02,1650:0x48`,
+trace drawer range):
+* The spawn (`dungeon_slot1`) and the post-step (`dungeon_slot1_forward`) share
+  the SAME chrome; only the **viewport** differs (spawn dithered=DP001, post-step
+  darker).  So `_forward` IS a real post-step first-person view.
+* The **base** is drawn from base-id 3 -> `[0x4130:0x49f3 + 6*3]` (record 3), NOT
+  DP001 (record 0).  At dump time record 3 is freed (stale), so its image can't
+  be decoded statically -- which is why the port's DP001 base matches the spawn
+  but not the post-step (darker) view.  Need a render-time capture of record 3.
+* The post-step **drawer-A pieces** (ground truth): slots
+  15->DP56@(10,57), 9->DP53@(115,41), 26->DP39@(100,61), 21->DP45@(10,61),
+  20->DP57@(120,57), 19->DP55@(105,57), 14->DP42@(115,57).
+  The port differs: draws DP017 (drawer B) at (100,61) where the engine draws
+  DP39 (drawer A), and MISSES DP45@(10,61) (slot 21, cell 15 which the port's
+  0..14 / 16..21 loops skip).
+* So the remaining work = (a) the record-3 base image (render-time capture) and
+  (b) fix the dispatch (cell 15 -> slot 21; far-row code -> drawer A).
