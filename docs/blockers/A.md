@@ -1291,3 +1291,18 @@ trace drawer range):
   0..14 / 16..21 loops skip).
 * So the remaining work = (a) the record-3 base image (render-time capture) and
   (b) fix the dispatch (cell 15 -> slot 21; far-row code -> drawer A).
+
+### BLK-A005 — POST-STEP VIEW IS BLACK+PIEÇES, MULTI-DRAWER (2026-11-24)
+Captured record 3 (the base) at render time via `LOF_CAP` (base draw 0x13D24):
+it's a dithered 120x119 image at segment 0x730a (record 3 -> `0x49f3+18`),
+distinct from DP001 (0x6dcd).  BUT the post-step viewport in the emulator's own
+EDUMP is **mostly black** (7018/14280 pixels index 0) -> the moved view is a
+**cleared (black) viewport + pieces**, not the bright rec3 base (rec3 is only the
+spawn's "close wall" base, drawn once).
+Rendering black + the 7 drawer-A pieces = 0.451 vs the emulator frame.  The gap:
+the emulator's LEFT wall spans full height, which drawer A's small pieces don't
+cover -> the **0x4138 drawer** (262 hits, its OWN record table at `0x48a3`,
+X@0x27C0 Y@0x27F8 T@0x2830, index=T-9) supplies the tall walls.
+So the full post-step render needs drawer A **and** the 0x4138 (and likely
+0x4198/0x428A) drawers feeding three DIFFERENT record tables + a black clear.
+This is a large multi-element decode, not a single fix.
