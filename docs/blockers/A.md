@@ -1207,3 +1207,31 @@ Reached the dungeon deterministically via the `temple` golden scenario
   tracing (LOF_TRACE_IP at multiple depths / a segment dump of `ff00:`), i.e. a
   focused multi-session decode -- not a one-shot edit.  Depth-sprite stays shipped
   (verified); tiler experimental.
+
+### BLK-A005 — RENDERER MAP (2026-11-24, exhaustive lof.asm read)
+The dungeon first-person view is a **multi-element system**, not one blit.  Global
+view state: `cs:[0x1390]` = active view code ("APO", set from `0x5008`'s return),
+read by the blitter (`cmp cs:[0x1390],0`); `cs:[0x376]/[0x378]` = blit dest (X,Y).
+Routines (image offsets):
+* **base 0x3C24**: `al`=base id (**traced = 3, constant across facing**) ->
+  `[0x4130:0x49f3 + 6*al]`, blit at (10,11).
+* **element drawers** (each: pick slot index, load X/Y/T from its table, blit via
+  0x42d7):
+  - `0x3E4B` table `[0x2578]` (byte-indexed), (10,11)
+  - `0x3F52` **A**: X`0x25DA` Y`0x2612` T`0x264A`, index `T-0x0C`
+  - `0x3F84` **B**: same tables, index `T-0x22`
+  - `0x405E` **C**: X`0x26E6` Y`0x271E` T`0x2756`, index `T+0x30`
+  - `0x4138`: X`0x27C0` Y`0x27F8` T`0x2830`, index `T-9`, ->`[0x48A3]`
+  - `0x4198`: X`0x28B6` Y`0x28BC` T`0x28C2`, index `T`, ->`[0x4A29]`
+  - `0x428A`: X`0x2912` Y`0x294A` T`0x2982`, index `T-9`
+* **blit 0x42d7**: `mul cx(6)`, `[0x4130:0x4a29 + 6*index]` = far ptr to the
+  preloaded DP image, blit at (X,Y).  The `0x4a29` record table is filled lazily
+  when the dungeon's DP files load (id1..5 -> `ff00:6dcd…` observed after load;
+  id0 null).  DP images are small perspective segments.
+What remains for a faithful corridor: (a) reverse the `0x5008` view-code function
+(it's the segment-relative routine at linear `0x15108`, currently mis-read as a
+stack stub in the flat disasm); (b) the per-element dispatch (which of the 7
+drawers per cell code + slot); (c) resolve `ff00:` far pointers to DP files.
+This is a **dedicated multi-session decode**.  Depth-sprite ships (verified for
+flat wall-facing views at 95.2%/99.9%); corridors (open ahead) currently render
+flat-grey instead of the perspective corridor -- a known visual gap.
