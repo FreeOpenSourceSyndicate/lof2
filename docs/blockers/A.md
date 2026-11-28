@@ -1189,3 +1189,21 @@ raw `kTab` value happens to give the right file here (spawn tiled 98.7%); the
 hardcodes DP001), (b) port lacks the 3 extra drawers, (c) the DP-index->file
 mapping needs the runtime 0x4a29 table.  All derivable from `lof.asm` -- a
 multi-part decode, not a one-line fix.  Depth-sprite still ships for the live view.
+
+### BLK-A005 — RUNTIME DATA POINTS (2026-11-24)
+Reached the dungeon deterministically via the `temple` golden scenario
+(`LOF_KEYAUTO=0x18,0x02 LOF_KEYGAP=8 LOF_CMDLEN=3 LOF_NO_TIMER=1 --frames 1500
+--shot /dev/null`; EDUMP md5 = recorded `2bd6ae…`).  Findings:
+* **Base is depth-selected, not DP001.**  `LOF_TRACE_IP=13D24` (base draw =
+  `119D:2354`) shows `ax=0003` at the spawn -> base id = **3**, then
+  `[0x4130:0x49f3 + 6*3]`.  The port hardcodes DP001, which is why the tiled
+  spawn only reaches ~98.7% and the corridor misses entirely.  Need base_id=f(depth)
+  across several depths (trace at multiple moves), and the entry->file mapping.
+* **Piece table `0x4130:0x4a29` is filled after load** (id1..5 = far pointers
+  like `ff00:6dcd`; id0 = null) -- confirming lazy population.  Resolving the
+  `ff00:…` far segment to a DP file is how the tile->file map is obtained.
+* Remaining to finish the tiler: (1) base_id=f(depth) + entry->file, (2) the 3
+  extra drawers, (3) far-pointer->DP resolution.  All need systematic runtime
+  tracing (LOF_TRACE_IP at multiple depths / a segment dump of `ff00:`), i.e. a
+  focused multi-session decode -- not a one-shot edit.  Depth-sprite stays shipped
+  (verified); tiler experimental.
