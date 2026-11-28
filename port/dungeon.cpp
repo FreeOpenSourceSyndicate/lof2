@@ -781,18 +781,27 @@ int dungeon_slot_y(ViewDrawer d, int slot) {
 
 int dungeon_slot_dp(ViewDrawer d, int slot) {
     if (slot < 0 || slot >= kSlotCount) return -1;
-    // lof.asm (0x3F52/0x3F84/0x405E) subtracts 0x0C/0x22 (A/B) or adds 0x30 (C)
-    // to form the 0x4a29 record-table index; that table then maps the index to
-    // the preloaded image, which for this bank is DP<kTab[slot]> (empirically the
-    // spawn matches at 98.7% with the raw tile value).  The raw value is used
-    // below; the record-table indirection is folded into the file pick.
+    // The drawer turns the slot's T value into a record index (A: T-0x0C,
+    // B: T-0x22, C: T+0x30); the record table then maps index -> preloaded DP
+    // image.  That table was decoded from a runtime dump (records 10..58 =
+    // index 1..49): index 1 -> DP001, index N -> DP(N+12) with DP044 skipped
+    // (index 32,33 -> DP045) and index 49 -> DP036.
+    int idx;
     if (d == ViewDrawer::C) {
         int t = kTc[slot];
-        return t == 0 ? -1 : t + 0x3c;
+        if (t == 0) return -1;
+        idx = t + 0x30;
+    } else {
+        int t = kTab[slot];
+        idx = (d == ViewDrawer::B) ? (t - 0x22) : (t - 0x0C);
     }
-    int t = kTab[slot];
-    if (d == ViewDrawer::B) { t -= 0x16; return t >= 1 ? t : -1; }
-    return t;  // drawer A
+    static const int kIdxDp[50] = {
+        -1, 1, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43,
+        45, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, -1, 58,
+        59, 36};
+    if (idx >= 1 && idx <= 49) return kIdxDp[idx];
+    return -1;
 }
 
 std::vector<ViewTile> dungeon_view_pieces(const uint8_t* codes, bool side_flag) {

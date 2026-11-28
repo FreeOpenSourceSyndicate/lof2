@@ -1814,17 +1814,17 @@ static void test_view_slots() {
     assert(dungeon_slot_dp(ViewDrawer::A, 22) == 39);   // DP039
     assert(dungeon_slot_x(ViewDrawer::A, 10) == 10 && dungeon_slot_y(ViewDrawer::A, 10) == 57);
     assert(dungeon_slot_x(ViewDrawer::A, 22) == 20 && dungeon_slot_y(ViewDrawer::A, 22) == 61);
-    // drawer B: DP = T - 0x16
-    assert(dungeon_slot_dp(ViewDrawer::B, 22) == 39 - 0x16);
-    assert(dungeon_slot_dp(ViewDrawer::B, 10) == 43 - 0x16);
-    // drawer C: its own tables, DP = T + 0x3c, unused slots -> -1
-    assert(dungeon_slot_dp(ViewDrawer::C, 0) == 2 + 0x3c);
+    // drawer B: record index T-0x22 -> DP via the decoded table
+    assert(dungeon_slot_dp(ViewDrawer::B, 22) == 17);   // idx 5  -> DP017
+    assert(dungeon_slot_dp(ViewDrawer::B, 10) == 21);   // idx 9  -> DP021
+    // drawer C: record index T+0x30 -> DP; idx 50 (T=2) -> null record
+    assert(dungeon_slot_dp(ViewDrawer::C, 0) == -1);
     assert(dungeon_slot_x(ViewDrawer::C, 0) == 10 && dungeon_slot_y(ViewDrawer::C, 0) == 11);
     assert(dungeon_slot_dp(ViewDrawer::C, 1) == -1);
     // out-of-range guards
     assert(dungeon_slot_dp(ViewDrawer::A, -1) == -1);
     assert(dungeon_slot_dp(ViewDrawer::A, 28) == -1);
-    printf("view_slots: ok (28 slots; A/B/C DP math cross-checked vs blits)\n");
+    printf("view_slots: ok (28 slots; A/B/C DP = decoded record table)\n");
 }
 
 static void test_view_pieces() {

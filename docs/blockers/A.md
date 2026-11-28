@@ -1235,3 +1235,19 @@ drawers per cell code + slot); (c) resolve `ff00:` far pointers to DP files.
 This is a **dedicated multi-session decode**.  Depth-sprite ships (verified for
 flat wall-facing views at 95.2%/99.9%); corridors (open ahead) currently render
 flat-grey instead of the perspective corridor -- a known visual gap.
+
+### BLK-A005 — TILE->DP MAPPING DECODED (2026-11-24)
+Decoded the piece record table (unified at `0x4130:0x49f3`, 6 bytes/record) from
+a runtime dump, matching the loaded (decompressed) images to DP files by exact
+pixels:
+  * record 0 -> **DP001** (base);
+  * records 10..58 (= drawer index 1..49) -> DP: **idx 1 -> DP001, idx N -> DP(N+12)**
+    with DP044 skipped (idx 32,33 -> DP045) and idx 49 -> DP036; idx 46 -> null.
+  * drawer index = A: `T-0x0C`, B: `T-0x22`, C: `T+0x30` (lof.asm).
+  * loaded image form = 10-byte header (magic@0,w@2,h@4,size@6) + raw planes.
+  * base records 1..5 are freed by dump time (stale); only record 0 (DP001) stays.
+Implemented in `dungeon_slot_dp` (`kIdxDp[]`); pinned by `dungeon_test`
+(`view_slots`). Spawn tiled 98.7%->98.8%.
+**Still wrong for corridors**: the moved pose's piece SET is unchanged by this
+fix, so the remaining corridor bug is the **dispatch/march** (which cells fire
+which drawer), not the DP mapping.  Next target: re-derive the per-cell dispatch.
