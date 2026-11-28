@@ -1251,3 +1251,24 @@ Implemented in `dungeon_slot_dp` (`kIdxDp[]`); pinned by `dungeon_test`
 **Still wrong for corridors**: the moved pose's piece SET is unchanged by this
 fix, so the remaining corridor bug is the **dispatch/march** (which cells fire
 which drawer), not the DP mapping.  Next target: re-derive the per-cell dispatch.
+
+### BLK-A005 — DISPATCH EXTRACTION METHOD WORKS; MOVED POSE IS THE BLOCKER (2026-11-24)
+**Method that works (own emulator, real cs:ip):** `LOF_TRACE_N=<big>` (default is
+200) + `LOF_TRACE_IP=14052:143E0` (the drawer range = image 0x4052..0x43E0 at
+cs 0x119D).  This logs each drawer call with registers; parses to
+`slot -> DP @ (X,Y)` via the drawer's table loads (slot=ax at 119D:2691,
+X=dx@2696, Y=dx@26A0, index=ax@26AD -> kIdxDp).  Verified: the **spawn**
+(cell 125, facing S) calls drawer A for slots 27,26,... -> DP045@(120,61),
+DP039@(100,61), ordered far-first.  This confirms the whole chain
+(base + drawer table lookup + record->DP + blit) end to end.
+**Blocker:** only the spawn pose renders under save-patching.  The dungeon
+entry cell (DNG header byte 3 = 125) **overrides** save offset 0x9a0, and only
+facing 2 (S) renders a drawer view; N/E/W give base-only (wall/feature).  A
+corridor requires *moving* the party off the spawn, and the emulator's
+load-then-move key timing is flaky (keys are consumed by the ~1400-frame load).
+DNG05 floor plan (decoded): spawn (17,3) open, N=feature, S=door, E/W open; the
+12-cell corridor is (3,2) S -- unreachable via save-patch because the entry
+overrides the cell.
+**Path to finish:** capture a moved-pose drawer trace (reliable load-then-move
+keying), or DOSBox-X's debugger.  The parse pipeline is ready once a moved
+frame's drawer range is traced.
