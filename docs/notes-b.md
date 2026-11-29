@@ -2487,3 +2487,52 @@ should:
   when the caster configured its spell), and
 * call `consume_spell_slot(c, spell_slot_of_index(c, m.spell))`.
 These are flagged in the PR; nothing in area B depends on the old mapping.
+
+## P-3 / P-11 — the monster-turn gate is the reachable case (2026-11-29)
+
+The monster attack path was already mapped to `0x15DF8 -> 0x15E1F` (notes §3a)
+and the gate captured: in the shipped Mercenary encounter the path *runs* (the
+trace hits `1DAF:8008` = image `0x159F8` and `0x15DF8`) but reaches the `0x137DE`
+epilogue without subtracting any HP.  I re-confirmed the decisive condition and
+made it explicit and testable as `monster_attack_gate()` (`port/combat.cpp`):
+
+```
+0x15DF8  target = char 0x19a*inst_index + [0xafa6]:0x30
+0x15E15  if target[+0x1f] == 7        -> abort (0x137DE)
+0x15E1F  if acting_row[+0x16] != 0xff  -> abort (0x137DE)
+0x15E3A  if inst[+0x106] | inst[+0x108] -> abort (0x137DE)
+```
+
+`acting_row[+0x16]` is the *next* 12-byte row's `+0x0a` HP low byte (captured
+rows `01 0c 01 00 32 01 ec 14 64 01 08 00` then `... 10 00`: the acting row's
+bytes 22..23 = next row's `0x10 00`).  Rows are built with HP a multiple of 8,
+so a fresh row is never `0xFF`; only a *damaged* row whose HP lands exactly on
+255 opens the gate.  The shipped 8/16-HP Mercenary never does.  So:
+
+* The **reachable case in shipped data is "the gate aborts"; the monster does
+  not act.**  That is measured behaviour the drop-in reproduces (its combat
+  model's defender phase is the port's abstraction, not this path).
+* The **damage path beyond `0x15E1F` is unreachable in shipped data and has no
+  oracle.**  I traced it far enough to record its shape but did **not** port a
+  guessed formula (Rule 1).  Shape, for the next agent:
+  - `0x15E70` reads `inst[+0x2b]` (range code): 2 -> action code 4, 3 -> 5,
+    else 2; then `inst[+0x39] != 0 && code != 4` bumps it to 3 (`0x15EA3`).
+  - `0x15EB5` calls `0x212f:0x9342(inst_index)` (the target row index).
+  - `0x15F0A..0x15FAC` scan the target's equipped items via
+    `0x212f:0x21d2(0, class, inst_index)` for classes 2, 3, 1, 5 into locals
+    `[bp-0x3e]`, `[bp-0x26]/[bp-0x24]`, `[bp-0x2a]/[bp-0x28]` — the armour /
+    shield / weapon slots that the attack can damage (the `P`/`B` flags).
+  - `0x15FBB/0x15FE4` pick one of a pair with `rand(2)` (`0x2a7d:0x2f6a`).
+  - `0x16002` computes a 3-term average `([bp-0xa]+[bp-0x32]+[bp-0x3a])/3`.
+  - `0x16117` calls `0x1299e` (the spell cast) when `inst[+0x39] != 0`; the
+    melee branch (`0x161AE`) loops `rand(inst[+0x3a]) + 1` attacks at
+    `0x1623A..0x1626x` (the hit/damage sums follow).  I did not finish the
+    final HP write because there is no way to exercise it against the original.
+
+**P-11.**  The `P` column is produced in the *defender* path (0x1756D..0x1759D,
+a party member's shield damaged by a monster hit).  It therefore needs the P-3
+gate to open, which shipped data never does.  `B` (`0x12846`/`0x13D7D`/
+`0x1471C`) is likewise in an unreached branch.  So both columns stay blank in
+every shipped encounter; `combat_test::test_round` pins `!row.p && !row.b`.
+Documented, not guessed — the failure mode to avoid is fabricating a formula for
+a path with no oracle.

@@ -276,6 +276,30 @@ static void test_cast_round() {
           "the chosen spell index maps back to physical slot 2");
 }
 
+// The monster-turn gate (image 0x15DF8 -> 0x15E1F).
+static void test_monster_gate() {
+    MonsterGateInput g;
+    // The captured shipped Mercenary: target status 0, next row's HP low byte
+    // 0x10 (a row HP of 16), instance tail zero -> aborts.
+    g.target_status_1f = 0;
+    g.acting_row_byte_16 = 0x10;
+    g.instance_106 = 0;
+    g.instance_108 = 0;
+    check(!monster_attack_gate(g), "the shipped Mercenary gate aborts (next HP 16)");
+    // A damaged row whose HP low byte is exactly 0xFF opens it.
+    g.acting_row_byte_16 = 0xff;
+    check(monster_attack_gate(g), "gate opens when the next row's HP low byte is 0xFF");
+    // Each of the other two conditions independently closes it.
+    g.target_status_1f = 7;   // out-of-action target
+    check(!monster_attack_gate(g), "status +0x1f == 7 aborts");
+    g.target_status_1f = 0;
+    g.instance_106 = 1;
+    check(!monster_attack_gate(g), "instance +0x106 != 0 aborts");
+    g.instance_106 = 0;
+    g.instance_108 = 0x8000;
+    check(!monster_attack_gate(g), "instance +0x108 != 0 aborts");
+}
+
 // The prelude's hit score (image 0x13744..0x13806), hand-computed.
 static void test_hit_score() {
     PartyRow atk, tgt;
@@ -428,12 +452,14 @@ int main() {
     test_weapon_break();
     test_round();
     test_cast_round();
+    test_monster_gate();
     test_trap_damage();
     if (failures) {
         fprintf(stderr, "combat_test: %d failure(s)\n", failures);
         return 1;
     }
     printf("combat_test: ok (rng sequence, melee formula, attack count, pct, cap, "
-           "hit score, hand pick, xp table, round, cast round, trap damage)\n");
+           "hit score, hand pick, xp table, round, cast round, monster gate, "
+           "trap damage)\n");
     return 0;
 }

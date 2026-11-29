@@ -6,6 +6,13 @@ int chosen_target(const SaveChar& c) { return c.raw[0x0d]; }
 
 int chosen_spell_index(const SaveChar& c) { return c.raw[0x0e]; }
 
+bool monster_attack_gate(const MonsterGateInput& g) {
+    if (g.target_status_1f == 7) return false;                 // 0x15E15
+    if ((g.acting_row_byte_16 & 0xff) != 0xff) return false;    // 0x15E1F
+    if ((g.instance_106 | g.instance_108) != 0) return false;   // 0x15E3A
+    return true;
+}
+
 int xp_per_damage(int combat_record_2c) {
     // The engine's table at [0xafc6]:0xf37 (see combat.h).  Indices past the
     // measured 13 bytes are not read by any shipped NSC record (+0x2c <= 8).

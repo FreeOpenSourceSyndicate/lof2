@@ -161,6 +161,28 @@ struct RoundResult {
     bool defenders_wiped = false;
 };
 
+// The gate that decides whether a *non-party* (monster) actor deals damage,
+// transcribed from the alternate-attack path at image 0x15DF8 -> 0x15E1F
+// (docs/notes-b.md §3a).  All three must pass:
+//   1. target character status  +0x1f != 7          (0x15E15)
+//   2. acting row's byte +0x16 == 0xff             (0x15E1F).  Rows are 12
+//      bytes, so +0x16 aliases the *next* row's +0x0a HP low byte; the engine
+//      is really testing "the next row's HP low byte is 0xFF".
+//   3. monster instance +0x106 | +0x108 == 0        (0x15E3A)
+// In the shipped Mercenary encounter the next row's HP is 16, so condition 2
+// aborts and the monsters never act (measured: the path runs, reaches 0x15E1F,
+// then jumps to the 0x137DE epilogue).  Only a damaged row whose HP lands
+// exactly on 255 opens the gate.  The damage path beyond 0x15E1F (equipment
+// scans, the 0x1299e spell branch, the 0x1623a melee loop) is therefore
+// unreachable in shipped data and is documented rather than ported (no oracle).
+struct MonsterGateInput {
+    int target_status_1f = 0;
+    int acting_row_byte_16 = 0;
+    int instance_106 = 0;
+    int instance_108 = 0;
+};
+bool monster_attack_gate(const MonsterGateInput& g);
+
 // Resolve one round: every live party member with `action == kActAttack` hits
 // the first live defender of its target group, then every live defender
 // attacks the first live party member.
