@@ -1,5 +1,8 @@
 # notes-b — Workstream B (characters / items / combat)
 
+**CLAIM 2026-11-29 lof2/B: area B — level-up rework (image 0x9144..0x96E6),
+then P-5 spell slot/target, P-3 monster attack, P-11 P/B flags.**
+
 **Claim (2026-11-08):** Agent B. Working on `SYST/SPEC0..SPEC7`, `ROST/ROST`,
 `ROST/SHOP`. Own files: `port/char.{h,cpp}`, `tools/spec.py`,
 `tests/char_test.cpp`, this file.
