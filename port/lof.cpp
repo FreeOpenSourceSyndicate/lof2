@@ -1269,8 +1269,14 @@ static bool fire_cell_event(const std::string& dir, uint16_t& location,
     // and the block is skipped whenever the `[bp+6]` argument is non-zero
     // (0x1F6D0).  A recruit's speech belongs to the accept path, not to the
     // prompt, so printing it on entry would show the player the "yes" text
-    // before they answered.  Types 1, 8 and 25 therefore print no block here.
-    const bool type_skips_block = r.type == 1 || r.type == 8 || r.type == 25;
+    // before they answered.  Types 1 and 8 therefore print no block here (type 25
+    // does, via the second site -- see below).
+    // Types 1 and 8 skip the block (their handler speaks first, 0x1F6DE/0x1F6E6);
+    // type 25 does NOT -- it displays the index_c9 block at the *second* site
+    // 0x1F76D (`cmp type,0x19; jne 0x1F7D3` falls through to 0x1F77B).  The
+    // earlier "types 1, 8 and 25 print no block" reading missed that second site,
+    // which silently dropped the long text of a reachable type (DNG03/13/23/33/43/53).
+    const bool type_skips_block = r.type == 1 || r.type == 8;
     if (r.has_index() && !type_skips_block) {
         const int scenario = spec_scenario_for_location(location);
         const std::string txt_path =
