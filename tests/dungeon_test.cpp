@@ -633,9 +633,11 @@ static void test_base_view(const std::string& dir) {
         assert(dungeon_base_view_index(o, q, false) == 36);
     }
 
-    // Real DNG05: entry (17,3) facing 2 (S) -> ahead (17,4) is tile 3 -> wall;
-    // turned to face N the ahead cell (17,2) is tile 7 -> the corridor case,
-    // which has no single sprite and so also falls back to the wall view.
+    // Real DNG05: entry (17,3) facing 2 (S) -> ahead (17,4) is tile 3 -> wall.
+    // This exercises the *superseded* dungeon_base_view_index (which keys off the
+    // stopping cell's code and returns DP001 for all three here); the live view
+    // is render_dungeon_first_person, which draws a door-face sprite for the
+    // tile-7 case (see the door-face dispatch test below).
     Dungeon r;
     if (load_dungeon(dir + "/DNG05", r)) {
         DungeonPos e; dungeon_place_entry(r, e);
@@ -643,7 +645,7 @@ static void test_base_view(const std::string& dir) {
         assert(r.tile(17, 4) == 3 && dungeon_base_view_index(r, e) == 1);
         e.facing = 0;
         assert(r.tile(17, 2) == 7 && dungeon_base_view_index(r, e) == 1);
-        // Facing E the ahead cell (18,3) is open room (tile 0) -> wall view too.
+        // Facing E the ahead cell (18,3) is open room (tile 0).
         e.facing = 1;
         assert(r.tile(18, 3) == 0 && dungeon_base_view_index(r, e) == 1);
         std::printf("dungeon_test: base-view selection verified (DNG05 entry)\n");
@@ -664,6 +666,43 @@ static void test_base_view(const std::string& dir) {
         assert(render_dungeon_tiled(b, root, 5, codes, q.facing == 1 ||
                                                          q.facing == 3));
         assert(a.pixels == b.pixels);
+    }
+
+    // Door-face vs composite dispatch (BLK-A005): a door tile (7) directly ahead
+    // is drawn as the single pre-rendered door-face sprite (D5 -> DP014); an
+    // open cell ahead (tile 0) stays a corridor composite.  The discriminator is
+    // the tile ahead, not the march depth: the north pose (ahead 7) and the
+    // (4,2) pose (ahead 0) are both depth 2, yet the DOSBox oracles show a
+    // single DP014 door (0.997) and a corridor (tiler 0.960) respectively.
+    {
+        Dungeon rr;
+        if (load_dungeon(dir + "/DNG05", rr)) {
+            EgaImage door_img;
+            assert(load_ega_image(dungeon_view_path(root, 5, 14), door_img));
+            Screen ref; ref.resize(320, 200); ref.clear(0);
+            blit_image(ref, door_img, kViewportX, kViewportY);
+
+            Screen door; door.resize(320, 200); door.clear(0);
+            DungeonPos dn{17, 3, 0};               // facing N, ahead (17,2)==7
+            assert(rr.tile(17, 2) == 7);
+            assert(render_dungeon_first_person(door, root, 5, rr, dn));
+
+            Screen open; open.resize(320, 200); open.clear(0);
+            DungeonPos dopen{4, 2, 2};              // facing S, ahead (4,3)==0
+            assert(rr.tile(4, 3) == 0);
+            assert(render_dungeon_first_person(open, root, 5, rr, dopen));
+
+            bool door_eq_ref = true, door_eq_open = true;
+            for (int yy = kViewportY; yy < kViewportY + kViewportH; yy++)
+                for (int xx = kViewportX; xx < kViewportX + kViewportW; xx++) {
+                    size_t o = (size_t)yy * 320 + xx;
+                    if (door.pixels[o] != ref.pixels[o]) door_eq_ref = false;
+                    if (door.pixels[o] != open.pixels[o]) door_eq_open = false;
+                }
+            assert(door_eq_ref);    // door ahead -> the single DP014 door-face blit
+            assert(!door_eq_open);  // open ahead -> a different (composite) view
+            std::printf("dungeon_test: door-face vs composite dispatch verified\n");
+        }
     }
 
     // The outdoor bank (D0) ships no DP058..DP060, so asking for them would name

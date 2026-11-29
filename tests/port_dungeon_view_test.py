@@ -28,11 +28,11 @@ reproducible byte-for-byte) of the D5/Temple save (slot 1) at DNG05 (17,3):
                                         one cell ahead -> single sprite DP014
 
 Each check compares the *viewport window* only (the HUD panel is the engine's
-live state, which a save does not carry).  The spawn and east views are the
-tiler's strong cases; the north door face is still a known gap - the engine
-draws the single pre-rendered sprite DP014 (0.997 match) there, and selecting
-it needs the undecoded view-code pass (BLK-A005), so the tiler's floor is set
-below its measured value to catch regressions, not to claim a full match.
+live state, which a save does not carry).  All three are now strong matches:
+the spawn and East corridor are the tiler composite, and the North door face is
+the single pre-rendered sprite `EGA/D5/DP014` (a door tile, code 7, is drawn as
+the door-face sprite rather than the tiler).  The door-vs-composite dispatch is
+also unit-tested in tests/dungeon_test.cpp.
 
 Run via `make golden-port` (or directly).  Needs PIL + numpy and the oracle PNGs.
 """
@@ -116,12 +116,11 @@ def main() -> int:
     check("east", match("/tmp/port_dungeon_east.png", EAST_ORACLE), 0.90,
           ", composite corridor")
 
-    # Facing N: a door face one cell ahead - the engine draws single sprite
-    # DP014 (0.997).  Known gap: the tiler draws a corridor here; floor only
-    # guards against regressions below the measured value.
+    # Facing N: a door face one cell ahead (tile 7) - the engine draws the
+    # single sprite DP014, which render_dungeon_first_person selects (0.997).
     walk("0x4b,0x4b", "/tmp/port_dungeon_north.png")
-    check("north", match("/tmp/port_dungeon_north.png", NORTH_ORACLE), 0.55,
-          ", door face - DP014 not yet selected (BLK-A005)")
+    check("north", match("/tmp/port_dungeon_north.png", NORTH_ORACLE), 0.98,
+          ", door face -> DP014")
 
     return rc
 

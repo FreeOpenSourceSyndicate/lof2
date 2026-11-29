@@ -19,7 +19,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-A<nnn>`, numbered from
 | BLK-A002 | A (dungeons) | Maintainer | Medium | **Resolved** (2026-11-12) | — |
 | BLK-A003 | A (dungeons) | Agent A | Medium | **Resolved** (2026-11-08) | — |
 | BLK-A004 | A (dungeons) | Maintainer | Medium | Resolved | — |
-| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29 correction:** the `dungeon_slot1_moved.png` / `_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). The table-driven tiler now ships for dungeon tilesets via `render_dungeon_first_person` (spawn 0.99, East corridor 0.93); it supersedes the encounter-sprite depth model (was 0.11/0.04). Genuine oracles added: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. Remaining: the view-code pass that selects the single face sprite (`DP014` door, 0.997) and the far-row/slot-0 dispatch (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
+| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29:** the `dungeon_slot1_moved.png`/`_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). `render_dungeon_first_person` now ships: tiler composite for dungeon tilesets (spawn 0.99, East corridor 0.93) + **door-face dispatch** (door tile 7 ahead → single `DP014`, North 0.59→0.997), all derived from genuine DOSBox captures (Round 60). Genuine oracles: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. Remaining: door-face on non-D5 tilesets, far-row/slot-0 dispatch (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
 | BLK-A006 | A (dungeons) | Maintainer | High | **Resolved** (2026-11-08) | — |
 
 ---
@@ -1367,3 +1367,26 @@ longer used to grade a dungeon view.
 (`DP001`/`DP014`/...) so North reaches 0.997; (b) the far-row/slot-0 dispatch
 for the last ~5% on open corridors.  Both want the record-3 image-selection
 decode or DOSBox-X's live debugger.  Target now pinned correctly.
+
+### BLK-A005 — door-face dispatch (2026-11-29): the discriminator is the tile ahead, not the march depth
+
+Derived (not guessed) by capturing genuine poses (fast snaps, byte-reproducible;
+see the capture-hygiene note) and reading off the engine's view per pose:
+
+| pose | tile ahead | depth | engine view | tiler | best single |
+|------|-----------|-------|-------------|-------|-------------|
+| spawn S        | 3 wall   | 1 | tiler/DP001+pieces | 0.97 | DP001 0.94 |
+| facing E       | 0 floor  | 4 | composite corridor | 0.93 | DP001 0.71 |
+| facing W       | 0 floor  | 3 | composite corridor | 0.86 | DP001 0.58 |
+| (4,2) facing S | 0 floor  | 2 | composite corridor | 0.96 | DP001 0.62 |
+| facing N       | 7 door   | 2 | **single DP014**   | 0.59 | **DP014 0.997** |
+
+North and (4,2) are both depth 2 but render differently (door face vs corridor),
+so a "depth 2 -> single sprite" rule is wrong; the discriminator is the **door
+tile (7) immediately ahead**.  Implemented in `render_dungeon_first_person`: door
+ahead -> blit `dungeon_view_path(dir,dungeon,14)` (D5 -> DP014), else the tiler.
+Slot 14 is the door view, consistent with the already-tested
+`dungeon_base_view_index` mapping `0xa -> 14`.  North 0.59 -> 0.997; other poses
+unchanged.  Unit guard: `tests/dungeon_test.cpp` (door-ahead == DP014 blit;
+open-ahead != DP014).  Remaining: confirm slot 14 on a non-D5 tileset; other door
+codes (3/8); far-row/slot-0 tiler dispatch.

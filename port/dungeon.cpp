@@ -589,10 +589,29 @@ bool render_dungeon_first_person(Screen& scr, const std::string& dir,
     // to match the archived `dungeon_slot1_moved.png` / `dungeon_slot1_forward.png`
     // because those captures are encounter screens ("You are surprised by ..."),
     // not first-person dungeon views - see docs/notes-a.md Round 59.
+    //
+    // A doorway directly ahead (the cell one step forward is a door tile, code
+    // 7) is drawn as the single pre-rendered door-face sprite (D5: DP014), not
+    // the open-corridor tiler.  Verified against ref/oracle/dungeon_slot1_north.png
+    // (0.997; the tiler only reaches 0.59 there).  Confirmed by contrast: a
+    // plain open cell ahead (code 0) stays a composite (the tiler matches the
+    // East corridor and the (4,2) pose at ~0.93/0.96), so the discriminator is
+    // the door tile ahead, not the march depth.  D5-verified; slot 14 is the
+    // tileset's door view (cf. dungeon_base_view_index mapping code 0xa -> 14),
+    // with the tiler as the fallback when the file is absent.
+    const int ax = p.x + dungeon_facing_dx(p.facing);
+    const int ay = p.y + dungeon_facing_dy(p.facing);
+    if (d.tile(ax, ay) == 7) {
+        EgaImage door;
+        if (load_ega_image(dungeon_view_path(dir, dungeon, 14), door, nullptr)) {
+            blit_clipped_to_window(scr, door, kViewportX, kViewportY);
+            return true;
+        }
+    }
     uint8_t codes[22];
     dungeon_view_codes(d, p, codes);
     return render_dungeon_tiled(scr, dir, dungeon, codes,
-                                p.facing == 1 || p.facing == 3);
+                                p.facing == 1 || p.facing == 3); 
 }
 
 bool render_dungeon_play_view(Screen& scr, const std::string& dir, int dungeon,
