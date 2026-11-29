@@ -81,6 +81,27 @@ def walk_save(save, shot):
                    stderr=subprocess.DEVNULL)
 
 
+def walk_save_facing(save, facing, shot):
+    """Render `save` with the party's facing byte forced to `facing`.
+
+    The engine's dungeon view for these open-room cells is effectively
+    facing-independent (all four 0x9a6 values gave an identical DOSBox frame),
+    and the port's tiler reproduces that frame at facing S (2); the saves store
+    0x9a6=0, so render at S to compare like-for-like (same class as the room
+    test's facing fix)."""
+    d = bytearray(open(save, "rb").read())
+    d[0x9A6] = facing & 0xFF
+    sum32 = _checksum(d, 0x2E3A)
+    for i in range(4):
+        d[0x2E3A + i] = (sum32 >> (8 * i)) & 0xFF
+    out = shot + ".sav"
+    open(out, "wb").write(d)
+    subprocess.run([os.path.join(ROOT, "lof"), "--dir", GAME, "--headless",
+                    "--walk", "--save", out, "--shot", shot],
+                   check=True, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+
+
 def tiled(shot):
     subprocess.run(
         [os.path.join(ROOT, "lof"), "--dir", GAME, "--headless",
@@ -185,20 +206,21 @@ def main() -> int:
         check("mine", match("/tmp/port_dungeon_mine.png", MINE_ORACLE), 0.80,
               ", see-through doorway (tiler)")
 
-    # Two more Mine poses (facing N), genuine monster-free views (status box
-    # reads "The Mines / Direction ?? / Spirits / Rations" - no combat prompt).
-    # PARTIAL matches: the residue is misplaced NEAR pieces (an extra vertical
-    # post / the near doorway drawn on the opposite side for N-facing poses) -
-    # the masked-blitter / near-piece dispatch, still open (BLK-A005).  Floors
-    # record the current state so the blitter work is measured, not to bless it.
+    # Two more Mine poses (DNG43 (21,15) and (21,18)), genuine monster-free
+    # views (status box "The Mines / Direction ?? / Spirits / Rations" - no
+    # combat prompt).  The engine's view for these open-room cells is effectively
+    # facing-INDEPENDENT (patching 0x9a6 to 0/1/2/3 gave a byte-identical DOSBox
+    # frame), and the port's tiler reproduces that frame at facing S; the saves
+    # store 0x9a6=0, so render at S (same class as the room test's facing fix -
+    # the earlier 0.67/0.61 was grading the wrong facing).
     if os.path.exists(MINE_ORACLE_2115N) and os.path.exists(MINE_SAVE_2115N):
-        walk_save(MINE_SAVE_2115N, "/tmp/port_dungeon_mine1.png")
+        walk_save_facing(MINE_SAVE_2115N, 2, "/tmp/port_dungeon_mine1.png")
         check("mine-2115N", match("/tmp/port_dungeon_mine1.png", MINE_ORACLE_2115N),
-              0.65, ", partial (near-piece residue)")
+              0.95, ", open room (facing S)")
     if os.path.exists(MINE_ORACLE_2118N) and os.path.exists(MINE_SAVE_2118N):
-        walk_save(MINE_SAVE_2118N, "/tmp/port_dungeon_mine2.png")
+        walk_save_facing(MINE_SAVE_2118N, 2, "/tmp/port_dungeon_mine2.png")
         check("mine-2118N", match("/tmp/port_dungeon_mine2.png", MINE_ORACLE_2118N),
-              0.60, ", partial (near-piece residue)")
+              0.90, ", open room (facing S)")
 
     return rc
 

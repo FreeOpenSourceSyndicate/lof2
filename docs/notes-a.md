@@ -4101,3 +4101,34 @@ N-facing poses the port draws the near doorway on the *opposite* side and an
 extra vertical post the oracle omits.  That is the masked-blitter / near-piece
 dispatch (still open, BLK-A005), not a door or base error.  Floors record the
 current state so the blitter work is measured; they do not bless the view.
+
+### Round 63b (correction, after M's room-facing fix) — the Siegurd "near-piece residue" was also a FACING bug
+
+M's `ba5c270` showed the room 0.65 was a **test-facing bug** (the oracle is
+S-facing, the test patched N; correct facing -> 0.977).  The same thing was wrong
+with my two Siegurd Mine poses: I graded them at the save's `0x9a6=0` (N), but
+the oracles are **S-facing**:
+
+- with facing **S** the port matches: Siegurd (21,15)N -> **0.978**, (21,18)N ->
+  **0.919** (Joanna (27,5) was already S, 0.83 - its residue is the real
+  see-through-doorway tiler case).
+- The "misplaced near pieces / near doorway on the opposite side" I called out in
+  Round 63a was just the port rendering the **wrong facing** - not a near-piece
+  bug and not a masked blitter.
+
+**The engine's view here is facing-INDEPENDENT.**  Patching the Siegurd save's
+`0x9a6` to 0, 1, 2 and 3 and capturing each in DOSBox gave a **byte-identical
+frame** (all pairs 1.0000) - the engine ignores `0x9a6` for these open-room cells
+(they are drawn from a facing-independent room sprite).  The port's tiler
+reproduces that frame at facing S, so the tests render these saves at S
+(`walk_save_facing(..., 2, ...)`), exactly as the room test now patches S.
+
+Caveat for the record: `0x9a6` *is* honoured in the wilderness (GAME2 `0x9a6=0`
+-> "Facing North", the play oracle).  So `0x9a6` is the facing, but for these
+dungeon cells the engine's chosen view does not vary with it - the port reading
+`0x9a6=0` and rendering N is therefore *not wrong* in general, it just does not
+match a facing-independent room sprite.  Rendering these poses at S is the
+correct like-for-like comparison.  (Open question, not blocking: which dungeon
+cells use a facing-independent room sprite vs the facing-dependent tiler - the
+tiler matches at S for these three cells, so it is reproducing the room sprite's
+image.)

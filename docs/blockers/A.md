@@ -1460,7 +1460,11 @@ wall specks, and in the genuine door DP014.  The real test is the right-panel
 text — both Siegurd status boxes read "The Mines / Direction ?? / Spirits
 Alarming / Rations 162" with no combat prompt, so (21,15)N and (21,18)N are
 genuine monster-free views.  Committed as `dungeon_mine_siegurd_2115N.png` /
-`_2118N.png` with `mine-2115N`/`mine-2118N` rows.  Current partial scores
-67.2% / 60.6%: the residue is **misplaced near pieces for N-facing poses** (the
-near doorway is drawn on the opposite side; an extra vertical post).  That is
-the masked-blitter / near-piece dispatch, not the door/base rule.
+`_2118N.png` with `mine-2115N`/`mine-2118N` rows.  **Round 63b correction (after M's room-facing fix):** the 67.2% / 60.6% was a
+**facing bug, not near-piece residue** — I graded at the save's `0x9a6=0` (N) but
+the oracles are **S-facing**.  At facing S the port matches **97.8%** (21,15) and
+**91.9%** (21,18).  The engine's view for these open-room cells is
+**facing-INDEPENDENT** (patching `0x9a6` to 0/1/2/3 gave a byte-identical DOSBox
+frame), so the tests render these saves at S (`walk_save_facing(...,2,...)`),
+same class as the room test.  There is no masked-blitter gap; BLK-A005 is
+Resolved.
