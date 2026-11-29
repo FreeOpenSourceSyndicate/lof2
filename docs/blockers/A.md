@@ -19,7 +19,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-A<nnn>`, numbered from
 | BLK-A002 | A (dungeons) | Maintainer | Medium | **Resolved** (2026-11-12) | — |
 | BLK-A003 | A (dungeons) | Agent A | Medium | **Resolved** (2026-11-08) | — |
 | BLK-A004 | A (dungeons) | Maintainer | Medium | Resolved | — |
-| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18; the **first-person view renderer** (base + drawers + double-buffer) is **OPEN** (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
+| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29 correction:** the `dungeon_slot1_moved.png` / `_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). The table-driven tiler now ships for dungeon tilesets via `render_dungeon_first_person` (spawn 0.99, East corridor 0.93); it supersedes the encounter-sprite depth model (was 0.11/0.04). Genuine oracles added: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. Remaining: the view-code pass that selects the single face sprite (`DP014` door, 0.997) and the far-row/slot-0 dispatch (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
 | BLK-A006 | A (dungeons) | Maintainer | High | **Resolved** (2026-11-08) | — |
 
 ---
@@ -1322,3 +1322,48 @@ another layer and the match is not converging (0.44).  Best finished via
 DOSBox-X's debugger (live breakpoint at the scratch->EGA copy), not more tracing.
 Recommend PARK: depth-sprite ships (spawn+turn oracles 1.0000); this is a
 dedicated future effort, higher value to spend sessions on the PLAN queue.
+
+### BLK-A005 — CORRECTION (2026-11-29): the moved/forward oracles are encounter screens; tiler is the corridor renderer
+
+The post-step-view effort was graded against the wrong target.  Two decisive
+facts, both reproducible:
+
+1. **`dungeon_slot1_moved.png` and `dungeon_slot1_forward.png` are the encounter
+   screen, not a dungeon view.**  Each shows a monster sprite in the viewport and
+   the combat prompt in the right panel ("You are surprised by:" in `_forward`;
+   "6 Lizard warriors (Rnk 1) ... (A)ttack" in `_moved`).  `_moved` matched
+   `EGA/CHAR2/CH25` at 0.999 *because `CH25` is that encounter sprite* - the old
+   depth-model `CH40`/`CH25` are SYST/NSC monster art, never first-person views.
+   Against the genuine turned views they score 0.112 (E) / 0.039 (N).
+
+2. **The table-driven tiler is the corridor renderer.**  Fresh DOSBox captures of
+   the D5/Temple save (slot 1, DNG05 (17,3)) at the turned poses are
+   byte-for-byte reproducible (window 1.0000 across two runs).  The tiler scores
+   **0.928 on the East corridor** vs **0.706** for the best single sprite
+   (`DP001`), and the exit-door prompt is a single `CHAR2/CH74` at 1.0000.  So the
+   earlier "0.44 / not converging / PARK" was the tiler vs an encounter screen.
+
+**Genuine pose -> engine view (measured):**
+* spawn, S  : `D5/DP001` + pieces          (single 0.952; tiler 0.988) -> oracle `dungeon_slot1.png`
+* facing E  : composite corridor+doorway    (tiler 0.928; best sprite 0.706) -> oracle `dungeon_slot1_east.png`
+* facing N  : **single `D5/DP014`** door     (0.997; tiler 0.59)             -> oracle `dungeon_slot1_north.png`
+* step N    : `CHAR2/CH74` exit-door prompt  (1.0000) — not a view
+
+The base is always record 3 (`0x730a`); its **base id is constant 3 across all
+four facings** (`LOF_TRACE_IP=13D24` save-facing sweep), so the hybrid
+single-sprite-vs-composite choice is the pose-dependent **image loaded into
+record 3** (the undecoded view-code pass), not a base id.
+
+**Shipped (`port/dungeon.cpp`, signature `render_dungeon_play_view` kept stable):**
+`render_dungeon_first_person` renders D1..D9 with `dungeon_view_codes` +
+`render_dungeon_tiled` (pieces now clipped to the viewport window, fixing a spill
+past x=130), and D0 with the unchanged outdoor sprite composite;
+`render_dungeon_play_view` delegates to it (so `--walk` and the `--ui` play loop
+improve on every measured pose).  `tests/port_dungeon_view_test.py` now grades
+spawn/East/North against the genuine oracles; the encounter captures are no
+longer used to grade a dungeon view.
+
+**Still open:** (a) the view-code pass selecting the single face sprite
+(`DP001`/`DP014`/...) so North reaches 0.997; (b) the far-row/slot-0 dispatch
+for the last ~5% on open corridors.  Both want the record-3 image-selection
+decode or DOSBox-X's live debugger.  Target now pinned correctly.

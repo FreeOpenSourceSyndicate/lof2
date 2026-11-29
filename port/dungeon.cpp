@@ -565,18 +565,39 @@ static void blit_clipped_to_window(Screen& scr, const EgaImage& img, int dx,
     }
 }
 
+bool render_dungeon_first_person(Screen& scr, const std::string& dir,
+                                 int dungeon, const Dungeon& d,
+                                 const DungeonPos& p) {
+    // Outdoor tileset (D0): the measured base sprite plus its horizon-band
+    // composite (unchanged - verified pixel-exact on the pinned outdoor cell).
+    if (dungeon_view_dir(dungeon) == "D0") {
+        DungeonView v = dungeon_view_for(dir, dungeon, d, p);
+        EgaImage img;
+        if (!load_ega_image(v.path, img, nullptr)) return false;
+        blit_clipped_to_window(scr, img, v.x, v.y);
+        for (const DungeonView::Overlay& ov : v.overlays) {
+            EgaImage piece;
+            if (load_ega_image(ov.path, piece, nullptr))
+                blit_clipped_to_window(scr, piece, ov.x, ov.y,
+                                       /*transparent=*/true);
+        }
+        return true;
+    }
+    // Dungeon tilesets (D1..D9): the table-driven tiler (BLK-A005).  The old
+    // depth-sprite model (DP001/CH40/CH25) is superseded: CH40 and CH25 are
+    // SYST/NSC encounter sprites, not dungeon views.  Those two only *appeared*
+    // to match the archived `dungeon_slot1_moved.png` / `dungeon_slot1_forward.png`
+    // because those captures are encounter screens ("You are surprised by ..."),
+    // not first-person dungeon views - see docs/notes-a.md Round 59.
+    uint8_t codes[22];
+    dungeon_view_codes(d, p, codes);
+    return render_dungeon_tiled(scr, dir, dungeon, codes,
+                                p.facing == 1 || p.facing == 3);
+}
+
 bool render_dungeon_play_view(Screen& scr, const std::string& dir, int dungeon,
                               const Dungeon& d, const DungeonPos& p) {
-    DungeonView v = dungeon_view_for(dir, dungeon, d, p);
-    EgaImage img;
-    if (!load_ega_image(v.path, img, nullptr)) return false;
-    blit_clipped_to_window(scr, img, v.x, v.y);
-    for (const DungeonView::Overlay& ov : v.overlays) {
-        EgaImage piece;
-        if (load_ega_image(ov.path, piece, nullptr))
-            blit_clipped_to_window(scr, piece, ov.x, ov.y, /*transparent=*/true);
-    }
-    return true;
+    return render_dungeon_first_person(scr, dir, dungeon, d, p);
 }
 
 std::string dungeon_view_path(const std::string& dir, int dungeon, int index) {
@@ -840,13 +861,14 @@ std::vector<ViewTile> dungeon_view_pieces(const uint8_t* codes, bool side_flag) 
 
 bool render_dungeon_tiled(Screen& scr, const std::string& dir, int dungeon,
                           const uint8_t* codes, bool side_flag) {
-    EgaImage base;
-    if (!load_ega_image(dungeon_view_path(dir, dungeon, 1), base)) return false;
-    blit_image(scr, base, kViewportX, kViewportY, false);
+    EgaImage base_img;
+    if (!load_ega_image(dungeon_view_path(dir, dungeon, 1), base_img))
+        return false;
+    blit_clipped_to_window(scr, base_img, kViewportX, kViewportY);
     for (const ViewTile& t : dungeon_view_pieces(codes, side_flag)) {
         EgaImage img;
         if (load_ega_image(dungeon_view_path(dir, dungeon, t.dp), img))
-            blit_image(scr, img, t.x, t.y, true);
+            blit_clipped_to_window(scr, img, t.x, t.y, /*transparent=*/true);
     }
     return true;
 }
