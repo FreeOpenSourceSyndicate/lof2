@@ -1372,10 +1372,35 @@ std::string apply_spell_effect(SaveChar& t, const SpellRecord& sp);
 // clears the slot (+0x142 = 0) when the count reaches 0.  The count is
 // initialised to the spell record's byte 9 by the rest-memorisation pass.
 struct SpellSlot {
-    int index = 0;    // spell index (+0x142+2n), 0 = empty
-    int charges = 0;  // remaining casts (+0x143+2n)
+    int slot = 0;     // physical slot 0..3 (record offset +0x142 + 2*slot)
+    int index = 0;    // spell index (+0x142+2slot), 0 = empty
+    int charges = 0;  // remaining casts (+0x143+2slot)
 };
 std::vector<SpellSlot> spell_slots(const SaveChar& c);
+
+// The spell index stored in physical slot `slot` (0..3), or 0 when the slot is
+// empty / out of range.  The engine's combat cast routine addresses the slot
+// array as `char + 2*slot + 0x142` (image 0x12A1E), so callers that want
+// "slot 2" must not use the compacted `spell_slots()` index.
+int spell_index_at_slot(const SaveChar& c, int slot);
+
+// The physical slot holding `spell_index` (0..3), or -1 when no slot holds it.
+// The engine stores the chosen spell index in char[+0x0e] and later derives the
+// slot as `index - school_base` (image 0x12AE0..0x12AFC); this is the
+// save-side equivalent.
+int spell_slot_of_index(const SaveChar& c, int spell_index);
+
+// How the "(P)erform magic" handler resolves a spell's target, from the spell
+// record's first data byte (data[0]) as the handler tests it at image
+// 0x19646/0x19698/0x19775:
+//   data[0] & 0x02          -> Self    (sets char[+0x0d] = 0, cast; 0x1964E)
+//   data[0] & (0x01 | 0x04) -> Target  (asks "Who has ... aimed at (1-6)?;
+//                                     0x196A7/0x19707)
+//   data[0] & 0x10          -> Self    (0x19775)
+//   otherwise               -> Other   (the 0x18cea selector decides; 0x1977D)
+// Anything the table never tests falls through to the 0x18cea path.
+enum class SpellTargetKind { Self, Target, Other };
+SpellTargetKind spell_target_kind(int spell_index);
 
 // Casting a slot decrements its remaining casts (+0x143+2n) and forgets the
 // spell (+0x142+2n = 0) when they reach 0 (image 0x12A1E).

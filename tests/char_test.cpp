@@ -1813,11 +1813,44 @@ static void test_spell_slots() {
     c.raw[kCharSkill142 + 5] = 8;
     auto s = spell_slots(c);
     assert(s.size() == 2);
-    assert(s[0].index == 80 && s[0].charges == 10);
-    assert(s[1].index == 1 && s[1].charges == 8);
+    assert(s[0].slot == 0 && s[0].index == 80 && s[0].charges == 10);
+    assert(s[1].slot == 2 && s[1].index == 1 && s[1].charges == 8);
     // The stored charge count matches the spell record's byte 9 for Healing I.
     const SpellRecord* h = spell_by_index(80);
     assert(h && h->data[9] == 10 && h->data[kSpellEffectByte] == 15);
+}
+
+static void test_spell_slot_helpers() {
+    // Physical-slot addressing (image 0x12A1E reads +0x142 + 2*slot) and the
+    // "(P)erform magic" target kind (image 0x19646/0x19698/0x19775).
+    SaveChar c{};
+    c.raw[kCharSkill142 + 0] = 0;    // slot 0 empty
+    c.raw[kCharSkill142 + 2] = 0;
+    c.raw[kCharSkill142 + 4] = 92;   // slot 2: Healing II
+    c.raw[kCharSkill142 + 5] = 5;
+    assert(spell_index_at_slot(c, 2) == 92);
+    assert(spell_index_at_slot(c, 0) == 0);
+    assert(spell_index_at_slot(c, 4) == 0);   // out of range
+    assert(spell_slot_of_index(c, 92) == 2);
+    assert(spell_slot_of_index(c, 80) == -1);
+    assert(spell_slot_of_index(c, 0) == -1);
+
+    // Real spell flags: Light (2) and Word of weakening (10) are self-directed
+    // (0x02 / 0x10); Healing I (80) and Enchant weapon (60) ask for a target
+    // (0x04 / 0x01); Word of sleep (5, 0x08) and Magic arrow (3, 0x20) take the
+    // 0x18cea selector path.
+    assert(spell_by_index(2)->data[0] == 2);
+    assert(spell_target_kind(2) == SpellTargetKind::Self);
+    assert(spell_by_index(10)->data[0] == 16);
+    assert(spell_target_kind(10) == SpellTargetKind::Self);
+    assert(spell_by_index(80)->data[0] == 4);
+    assert(spell_target_kind(80) == SpellTargetKind::Target);
+    assert(spell_by_index(60)->data[0] == 1);
+    assert(spell_target_kind(60) == SpellTargetKind::Target);
+    assert(spell_by_index(5)->data[0] == 8);
+    assert(spell_target_kind(5) == SpellTargetKind::Other);
+    assert(spell_by_index(3)->data[0] == 32);
+    assert(spell_target_kind(3) == SpellTargetKind::Other);
 }
 
 static void test_consume_spell_slot() {
@@ -2149,6 +2182,7 @@ int main(int argc, char** argv) {
     test_use_item();
     test_apply_spell_effect();
     test_spell_slots();
+    test_spell_slot_helpers();
     test_consume_spell_slot();
     test_spell_memorisation();
     test_learn_spells();

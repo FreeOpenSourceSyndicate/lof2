@@ -237,6 +237,43 @@ static void test_cast_round() {
     check(res.rows[1].hp_delta == 8, "the healed ally's row shows +8");
     check(res.rows[0].attack == 1, "the caster's row is Passed (acted)");
     check(monsters[0].hp == 8, "the caster did not melee");
+
+    // A spell from a *non-zero* slot: the combat model casts whatever 1-based
+    // spell index `Combatant::spell` holds, so a slot-2 Healing II (index 92,
+    // effect 15, data[6] == 18) heals 18 rather than slot 0's 8.  The board
+    // selection (image 0x19646..0x19761) stores the chosen index in char+0x0e;
+    // chosen_spell_index reads it and spell_slot_of_index maps back to the slot.
+    CombatRng rng2;
+    rng2.seed = 1;
+    std::vector<Combatant> p2(2);
+    p2[0].name = "Lara";
+    p2[0].hp = 30;
+    p2[0].max_hp = 30;
+    p2[0].action = kActCastSpell;
+    p2[0].spell = 92;            // Healing II from physical slot 2
+    p2[0].spell_slot = 2;
+    p2[1].name = "Joanna";
+    p2[1].hp = 5;
+    p2[1].max_hp = 40;
+    p2[1].action = kActDefend;
+    std::vector<Combatant> m2(1);
+    m2[0].marker = 1;
+    m2[0].hp = 8;
+    m2[0].max_hp = 8;
+    m2[0].melee.hit_score = 0;
+    resolve_round(rng2, p2, m2);
+    check(p2[1].hp == 23, "Healing II (slot 2) healed the ally by 18");
+
+    // The engine's combat selection fields: char+0x0d = target,
+    // char+0x0e = the chosen spell index (image 0x1966A/0x1972F).
+    SaveChar sc{};
+    sc.raw[0x0d] = 3;
+    sc.raw[0x0e] = 92;
+    check(chosen_target(sc) == 3, "chosen_target reads char+0x0d");
+    check(chosen_spell_index(sc) == 92, "chosen_spell_index reads char+0x0e");
+    sc.raw[kCharSkill142 + 4] = 92;   // slot 2 holds Healing II
+    check(spell_slot_of_index(sc, chosen_spell_index(sc)) == 2,
+          "the chosen spell index maps back to physical slot 2");
 }
 
 // The prelude's hit score (image 0x13744..0x13806), hand-computed.

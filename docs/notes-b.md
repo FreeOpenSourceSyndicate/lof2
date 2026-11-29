@@ -2404,3 +2404,86 @@ and `train_character(..., CombatRng* = nullptr)` implement all three gains.
 every-3rd-level Con gain.  `CombatRng::rand15/below` moved inline into
 `port/combat.h` so `char.cpp` can use them without a link dependency on
 `combat.cpp` (keeps `dungeon_test`'s link line untouched).
+
+## P-5 — spell slot / target selection decoded (2026-11-29)
+
+The combat cast routine was already transcribed (effect layer, `resolve_round`
+casting, charge consumption, the slot-0 `--ui` selection).  The two *unported*
+pieces were the slot picker and the target picker; both are now traced.
+
+### Corrected field map: +0x0d = target, +0x0e = item slot / spell index
+
+The 2026-11-20 note had these swapped (`+0x0e` target, `+0x0d` "selected flag").
+The action dispatcher settles it — image `0x17BAA` (`0x17982`'s quick path),
+per party slot:
+
+```
+17BE2  al = char[+0x0d]            ; the ACTION argument (the target)
+17BE7  [bp-0xc] = ax
+17BF3  if char[+0x0f] == 4 -> 0x17C04   ; Cast Spell
+17BFA  if char[+0x0f] == 3 -> 0x17C04   ; Use object
+17C01  else -> 0x17C8F                   ; the attack path
+17C37  al = char[+0x0e]            ; the ITEM/SPELL argument
+17C45  if char[+0x0f] == 3 -> map char[+0x0e] through the 32-byte item
+       table  [0xafa8]:0xfd4 (an item slot -> the item's effect byte)
+```
+
+The config-menu handlers write them in that order:
+* use object (`0x19380`): item slot from `0x212f:0x4e36(-1, char)`, then the
+  "Who has <name> aimed at (1-6)?" prompt (`0x212f:0x789c`), storing
+  `char[+0x0d] = pick - 1` (`0x1956B`) and `char[+0x0e] = item slot` (`0x19583`),
+  then `char[+0x0f] = 3` (`0x19598`).
+* `(P)erform magic` (`0x195A0`, triggered when the key word `== 0x50` at
+  `0x195A0` and the character is selectable, `+0x1b != 12`, `+0x69 != 0`):
+  the slot picker `0x212f:0x4e36(2, char)` returns a slot; the spell index is
+  `school_base(prof) + slot` (`0x19623..0x19637`, the `0xc0e` table); the
+  handler then stores `char[+0x0e] = spell index` (`0x1966A` / `0x19747`) and
+  `char[+0x0f] = 4` (`0x1967F` / `0x1975C`).  So `+0x0e` holds the **spell
+  index**, which is exactly the representation the port's slot table already
+  uses (`+0x142+2s` = `school_base + s`).
+
+### Target kind from the spell record's `data[0]`
+
+The magic handler branches on the spell flags byte (`es:[0x2712]`, i.e.
+`data[0]`):
+
+```
+19646  test byte [bx+0x2712], 0x02 ; jne 0x1964E  -> char[+0x0d]=0, cast (SELF)
+19698  test byte [bx+0x2712], 0x04 ; jne 0x196A7  -> ask "aimed at (1-6)"
+1969E  test byte [bx+0x2712], 0x01 ; jne 0x196A7  -> same (TARGET)
+19775  test byte [bx+0x2712], 0x10 ; jne 0x19791  -> char[+0x0d]=0, cast (SELF)
+1977D  call 0x18cea(char)                        -> Other: a selector decides
+```
+
+`port` exposes this as `spell_target_kind()` (Self / Target / Other) — the
+branch structure verbatim, not a semantic guess; the flags for real spells are
+Light 2 -> Self, Word of weakening 10 (0x10) -> Self, Healing I 80 (0x04) ->
+Target, Enchant weapon 60 (0x01) -> Target, Word of sleep 5 (0x08) and Magic
+arrow 3 (0x20) -> Other.
+
+### Why the port needed a physical slot
+
+`spell_slots()` **compacts out empty slots**, so its vector index is not the
+record slot.  The engine addresses the slot array as `char + 2*slot + 0x142`
+(image `0x12A1E`), and the charges as `+0x143+2slot`, so "cast slot 2" means the
+fourth pair, not the third non-empty entry.  `SpellSlot` now carries `slot`, and
+`spell_index_at_slot()` / `spell_slot_of_index()` give the record-side mapping
+(the engine recovers the slot from the stored spell index as
+`index - school_base`, image `0x12AE0..0x12AFC`).
+
+### What the port now exposes (and what still needs wiring in `port/lof.cpp`)
+
+`port/combat.h`: `Combatant::spell_slot`; `chosen_target()` (char `+0x0d`) and
+`chosen_spell_index()` (char `+0x0e`); `cast_combat_spell`/`resolve_round` cast
+whatever 1-based index `Combatant::spell` holds, so a slot-2 Healing II heals
+18 instead of slot 0's Healing I (8) — pinned by `combat_test::test_cast_round`.
+
+**`port/lof.cpp` is area M** and still has the two wiring bugs this decode
+exposes (`make_combatant` sets `k.target = r[0x0e]`, and the `--ui` cast path
+sets `k.spell = spell_slots(c)[0].index` and consumes slot `0`).  The maintainer
+should:
+* set `k.target = chosen_target(c)` (= `r[0x0d]`),
+* set `k.spell = spell_slot_of_index(...)`-selected index (or `chosen_spell_index(c)`
+  when the caster configured its spell), and
+* call `consume_spell_slot(c, spell_slot_of_index(c, m.spell))`.
+These are flagged in the PR; nothing in area B depends on the old mapping.

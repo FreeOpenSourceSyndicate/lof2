@@ -2,6 +2,10 @@
 
 namespace lofport {
 
+int chosen_target(const SaveChar& c) { return c.raw[0x0d]; }
+
+int chosen_spell_index(const SaveChar& c) { return c.raw[0x0e]; }
+
 int xp_per_damage(int combat_record_2c) {
     // The engine's table at [0xafc6]:0xf37 (see combat.h).  Indices past the
     // measured 13 bytes are not read by any shipped NSC record (+0x2c <= 8).

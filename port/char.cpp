@@ -674,9 +674,31 @@ std::vector<SpellSlot> spell_slots(const SaveChar& c) {
     for (int n = 0; n < 4; n++) {
         int idx = c.raw[kCharSkill142 + 2 * n];
         if (idx == 0) continue;
-        out.push_back({idx, c.raw[kCharSkill142 + 2 * n + 1]});
+        out.push_back({n, idx, c.raw[kCharSkill142 + 2 * n + 1]});
     }
     return out;
+}
+
+int spell_index_at_slot(const SaveChar& c, int slot) {
+    if (slot < 0 || slot > 3) return 0;
+    return c.raw[kCharSkill142 + 2 * slot];
+}
+
+int spell_slot_of_index(const SaveChar& c, int spell_index) {
+    if (spell_index == 0) return -1;
+    for (int s = 0; s < 4; s++)
+        if (c.raw[kCharSkill142 + 2 * s] == spell_index) return s;
+    return -1;
+}
+
+SpellTargetKind spell_target_kind(int spell_index) {
+    const SpellRecord* sp = spell_by_index(spell_index);
+    if (!sp) return SpellTargetKind::Other;
+    uint8_t f = sp->data[0];
+    if (f & 0x02) return SpellTargetKind::Self;
+    if (f & (0x01 | 0x04)) return SpellTargetKind::Target;
+    if (f & 0x10) return SpellTargetKind::Self;
+    return SpellTargetKind::Other;
 }
 
 void consume_spell_slot(SaveChar& c, int slot) {
