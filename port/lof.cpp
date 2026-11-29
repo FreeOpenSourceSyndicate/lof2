@@ -352,6 +352,7 @@ static bool compose_charsheet_screen(const std::string& dir, const SaveGame& sg,
 
     if (c) {
         CharSheet ch = decode_char(c->raw.data());
+        const bool nsc = is_nsc(*c);
         // Portrait: the profession selects the class portrait bank.
         char ppath[64];
         snprintf(ppath, sizeof ppath, "%s/EGA/CHAR3/CH%02d", dir.c_str(),
@@ -395,7 +396,8 @@ static bool compose_charsheet_screen(const std::string& dir, const SaveGame& sg,
         snprintf(line, sizeof line, "%-10s:", c->name.c_str());
         box.draw_text(s, 139, 92, line, 0);
         std::string al = (ai < align.size()) ? align[ai] : "??";
-        box.draw_text(s, 205, 92, " a " + al, 8);
+        if (nsc) box.draw_text(s, 205, 92, " a non-player-character.", 8);
+        else box.draw_text(s, 205, 92, " a " + al, 8);
         // Race-adjective + profession, the same table the party grid uses.  (The
         // engine selects the profession string from a table indexed by
         // record[+0x18]; the plain profession table matches the grid, so that is
@@ -409,19 +411,22 @@ static bool compose_charsheet_screen(const std::string& dir, const SaveGame& sg,
         // the engine's column positions.
         box.draw_text(s, 139, 116, "Rnk ", 8);
         snprintf(line, sizeof line, "%02d  ", ch.level17);
-        box.draw_text(s, 163, 116, line, 0);
+        if (nsc) box.draw_text(s, 163, 116, "??  ", 0);
+        else box.draw_text(s, 163, 116, line, 0);
         box.draw_text(s, 187, 116, "Hit point ", 8);
         snprintf(line, sizeof line, "%04d / %04d", ch.hp_cur, ch.hp_max);
         box.draw_text(s, 247, 116, line, 0);
         box.draw_text(s, 187, 124, "Magic.... ", 8);
         snprintf(line, sizeof line, "%04d / %04d", ch.mag_cur69, ch.mag_max68);
-        box.draw_text(s, 247, 124, line, 0);
+        if (nsc) box.draw_text(s, 247, 124, "???? / ????", 0);
+        else box.draw_text(s, 247, 124, line, 0);
         box.draw_text(s, 139, 132, "Str ", 8);
         snprintf(line, sizeof line, "%02d", ch.str45);
         box.draw_text(s, 163, 132, line, 0);
         box.draw_text(s, 139, 140, "Con ", 8);
         snprintf(line, sizeof line, "%02d  ", ch.con44);
-        box.draw_text(s, 163, 140, line, 0);
+        if (nsc) box.draw_text(s, 163, 140, "??  ", 0);
+        else box.draw_text(s, 163, 140, line, 0);
         {
             std::string st = (c->raw[kCharStatus1f] < status.size())
                                  ? status[c->raw[kCharStatus1f]] : "??";
@@ -430,16 +435,19 @@ static bool compose_charsheet_screen(const std::string& dir, const SaveGame& sg,
         }
         box.draw_text(s, 139, 148, "Dex ", 8);
         snprintf(line, sizeof line, "%02d  ", ch.dex46);
-        box.draw_text(s, 163, 148, line, 0);
+        if (nsc) box.draw_text(s, 163, 148, "??  ", 0);
+        else box.draw_text(s, 163, 148, line, 0);
         box.draw_text(s, 187, 148, "Experience ", 8);
         snprintf(line, sizeof line, "%011ld", (long)ch.exp);
-        box.draw_text(s, 253, 148, line, 0);
+        if (nsc) box.draw_text(s, 253, 148, "???????????", 0);
+        else box.draw_text(s, 253, 148, line, 0);
         box.draw_text(s, 139, 156, "Int ", 8);
         snprintf(line, sizeof line, "%02d", ch.int47);
         box.draw_text(s, 163, 156, line, 0);
         box.draw_text(s, 139, 164, "Wis ", 8);
         snprintf(line, sizeof line, "%02d  ", ch.wis48);
-        box.draw_text(s, 163, 164, line, 0);
+        if (nsc) box.draw_text(s, 163, 164, "??  ", 0);
+        else box.draw_text(s, 163, 164, line, 0);
         box.draw_text(s, 187, 164, "Weight... ", 8);
         snprintf(line, sizeof line, "%04d / %04d", ch.weight_cur / 10,
                  ch.weight_max / 10);

@@ -86,7 +86,32 @@ def main() -> int:
               % (whole, MIN_WHOLE))
         return 1
 
-    print("port_charsheet_test: ok (whole=%.4f stat=%.4f portrait=exact)"
+    # SNSC `??` (P-8): an NSC (profession +0x1b == 12) shows the engine's `??`
+    # format alternates for Rnk/Magic/Con/Dex/Experience/Wis, while a normal
+    # member shows the numbers.  Render the owner save's NSC (Eljot, slot 6) and
+    # a normal member (Grischnak, slot 1) and check those value columns differ.
+    nsc_save = os.path.join(ROOT, "saves", "dng02-Grischnak-2a22d3ba.sav")
+    if os.path.exists(nsc_save):
+        def sheet(member, out):
+            subprocess.run([os.path.join(ROOT, "lof"), "--dir", GAME, "--headless",
+                            "--save", nsc_save, "--charsheet", str(member),
+                            "--shot", out], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        sheet(1, "/tmp/cs_norm.png")
+        sheet(6, "/tmp/cs_nsc.png")
+        a = np.asarray(Image.open("/tmp/cs_norm.png").convert("RGB")).astype(int)
+        b = np.asarray(Image.open("/tmp/cs_nsc.png").convert("RGB")).astype(int)
+        dd = (a != b).any(2)
+        fields = {"Rnk": (116, 163, 185), "Magic": (124, 247, 312),
+                  "Con": (140, 163, 185), "Dex": (148, 163, 185),
+                  "Experience": (148, 253, 312), "Wis": (164, 163, 185)}
+        missing = [n for n, (y, x0, x1) in fields.items()
+                   if not dd[y:y + 6, x0:x1].any()]
+        if missing:
+            print("port_charsheet_test: FAIL (NSC ?? not applied: %s)" % missing)
+            return 1
+
+    print("port_charsheet_test: ok (whole=%.4f stat=%.4f portrait=exact, NSC ?? ok)"
           % (whole, stat_match))
     return 0
 
