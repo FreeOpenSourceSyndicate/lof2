@@ -543,6 +543,13 @@ int dungeon_base_view_index(const Dungeon& d, const DungeonPos& p,
 // the emulator depth sweep (notes-a.md Round 47).
 bool dungeon_view_opaque(uint8_t code);
 
+// True when the pose faces a doorway (tile 7 one cell ahead) that is *blocked*
+// beyond (the next cell is view-opaque / out of bounds).  Then the engine draws
+// the closed door-face sprite (DP014); an open cell beyond means the room is
+// seen through the doorway and the tiler renders it instead.  See the
+// definition in dungeon.cpp for the measured evidence.
+bool dungeon_shows_door_face(const Dungeon& d, const DungeonPos& p);
+
 // The first-person view sprite for the party's position, as a path (relative to
 // `dir`) plus the *screen* position to blit it at (clipped to the viewport
 // window).

@@ -1426,3 +1426,29 @@ Guards: `test_view_pieces` asserts 7->DP057 / 8->DP035 for both side-flag values
 a new block asserts the piece list is side-flag-independent for a pose with both
 codes (DNG05 (18,3) W).  Still open: masked sub-pixel blitter (room residue),
 door-face on a non-D5 tileset.
+
+### BLK-A005 — door-face only when BLOCKED beyond (see-through rule) + the Mine (Round 63, 2026-11-29)
+The owner supplied **Mine (DNG43, tileset D3)** saves in a **monster-free**
+dungeon, so their live DOSBox frames are genuine first-person views (0
+encounter-colour px).  They exposed a real bug: the port short-circuited *every*
+tile-7-ahead to the closed door-face `DP014`.  For Mine (27,5)S the cell ahead is
+tile 7 (doorway) but the cell **beyond** is open floor (0) — the engine draws the
+room **seen through** the open doorway, so the tiler is right (**0.83**) and
+`DP014` is wrong (**0.40**).  Temple North (17,3)N is the opposite: tile 7 ahead
+with a wall (tile 3) beyond -> closed door -> `DP014` (**0.997**, tiler 0.31).
+
+**Rule:** draw `DP014` only when a doorway (tile 7 one cell ahead) is **blocked
+beyond** (the next cell is view-opaque, or off-map); an open cell beyond means
+see-through -> tiler.  Implemented as `dungeon_shows_door_face(d, p)` and
+unit-pinned by `dungeon_test.cpp::test_door_face`.  `port_dungeon_view_test.py`
+gains a `mine` row (floor 0.80) against the committed
+`ref/oracle/dungeon_mine_joanna.png` — the **non-D5 (tileset D3) pixel
+confirmation** that was the last open "structurally covered" item.  That item is
+now closed at the pixel level.
+
+Still open (BLK-A005): the **masked sub-pixel AND-OR blitter** / near-piece
+selection — the Mine residue (Joanna 0.83, Siegurd 0.67) is over-drawn near
+pieces (an orange mid-height side band, extra posts).  Its per-row mask pointer
+(`cs:[0x37a]`/bp) was never captured; capturing it needs new `src/` emulator
+instrumentation (maintainer's lane).  The door/base/tileset logic is otherwise
+correct across D3 and D5.

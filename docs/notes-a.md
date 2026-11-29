@@ -4024,3 +4024,48 @@ without a missing-file fallback, i.e. the door-face and tiler paths run cleanly
 on non-D5 tilesets.  Per-tileset *pixel* confirmation still needs a fresh oracle
 capture (the roaming-monster trap makes distant captures unreliable), so it stays
 open as a capture task, not a code gap.
+
+## Round 63 (2026-11-29, work/dungeon-view) — BLK-A005: door-face only when BLOCKED beyond (see-through rule); the Mine poses
+
+The owner pointed at the two/three **Mine (DNG43, tileset D3)** saves, which are
+in a **monster-free** dungeon — so their live DOSBox frames are genuine
+first-person views, not the random-encounter screens that poisoned the old
+`dungeon_slot1_moved/_forward` captures.  Captured fresh, monster-free oracles
+(0 encounter-colour pixels) for three poses and compared against the port.
+
+**The bug the Mine exposed.**  `render_dungeon_first_person` short-circuited
+*every* tile-7-ahead to the single door-face sprite `DP014`.  For the Mine
+Joanna pose (27,5) facing S the cell ahead is tile 7 (doorway) but the cell
+*beyond* it (27,7) is **open floor (0)**, so the real engine draws the room seen
+**through** the open doorway, not a closed door.  The port drew `DP014` (a red
+timber frame with a black opening) -> viewport **0.40**.  Rendering the tiler
+instead gave **0.83**.  The Temple North pose that the old rule was pinned on is
+the opposite case: tile 7 ahead with a wall (tile 3) *beyond* -> closed door ->
+`DP014` is right there (**0.997**, tiler only 0.31).
+
+**Rule (measured, both maps).**  A doorway (tile 7 one cell ahead) is drawn as
+the closed door-face `DP014` **only when the cell beyond is view-opaque (or
+off-map)**; if the cell beyond is open you see through and the tiler renders the
+room.  Extracted as `dungeon_shows_door_face(d, p)` (port/dungeon.{h,cpp}) and
+unit-pinned by `tests/dungeon_test.cpp::test_door_face` (no door / open beyond ->
+false; wall or view-opaque tile 3 or OOB beyond -> true).
+
+Scores (viewport window, vs the fresh monster-free DOSBox oracles):
+| pose | before | after |
+|------|--------|-------|
+| Mine Joanna (27,5)S | 0.40 | **0.83** |
+| Mine Siegurd (21,15)N | 0.67 | 0.67 (not a door-ahead pose) |
+| Temple North (unchanged) | 0.997 | 0.997 |
+
+Residue on the Mine poses is **over-drawn near pieces** — the port draws a
+prominent orange mid-height side band / extra posts the oracle omits — i.e. the
+same near-piece/masked-sub-pixel-blitter gap tracked for the room view
+(BLK-A005 open item).  The scene structure (arches, ladder, floor, ceiling) now
+matches; the residual is piece selection, not the base or the door rule.
+
+`tests/port_dungeon_view_test.py` gains a **`mine`** row (DNG43 Joanna, floor
+0.80) using the committed oracle `ref/oracle/dungeon_mine_joanna.png` — this is
+the **non-D5 (tileset D3) pixel confirmation** the earlier blocker item wanted.
+The Siegurd (21,18)N capture was discarded: it had 61 encounter-colour pixels
+(roaming monsters still reached it before the shot), proving the mine is *mostly*
+but not *perfectly* monster-free — capture quickly after load.

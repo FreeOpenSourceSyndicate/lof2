@@ -565,6 +565,23 @@ static void blit_clipped_to_window(Screen& scr, const EgaImage& img, int dx,
     }
 }
 
+// Tile 7 one cell ahead is a doorway.  Whether the engine draws the closed
+// door-face sprite (DP014) or the room seen *through* the doorway (the tiler)
+// depends on what lies beyond: a view-opaque cell behind the door means a closed
+// door, an open cell means you see through.  Measured, not guessed - Temple
+// (17,3)N: tile 7 ahead, wall (tile 3) beyond -> DP014 0.997 / tiler 0.31; the
+// Mine (27,5)S: tile 7 ahead, open floor (tile 0) beyond -> tiler 0.83 / DP014
+// 0.40.  Out-of-bounds beyond counts as blocked.
+bool dungeon_shows_door_face(const Dungeon& d, const DungeonPos& p) {
+    const int ax = p.x + dungeon_facing_dx(p.facing);
+    const int ay = p.y + dungeon_facing_dy(p.facing);
+    if (d.tile(ax, ay) != 7) return false;
+    const int bx = ax + dungeon_facing_dx(p.facing);
+    const int by = ay + dungeon_facing_dy(p.facing);
+    if (bx < 0 || by < 0 || bx >= kDungeonW || by >= kDungeonH) return true;
+    return dungeon_view_opaque(d.tile(bx, by));
+}
+
 bool render_dungeon_first_person(Screen& scr, const std::string& dir,
                                  int dungeon, const Dungeon& d,
                                  const DungeonPos& p) {
@@ -599,9 +616,7 @@ bool render_dungeon_first_person(Screen& scr, const std::string& dir,
     // the door tile ahead, not the march depth.  D5-verified; slot 14 is the
     // tileset's door view (cf. dungeon_base_view_index mapping code 0xa -> 14),
     // with the tiler as the fallback when the file is absent.
-    const int ax = p.x + dungeon_facing_dx(p.facing);
-    const int ay = p.y + dungeon_facing_dy(p.facing);
-    if (d.tile(ax, ay) == 7) {
+    if (dungeon_shows_door_face(d, p)) {
         EgaImage door;
         if (load_ega_image(dungeon_view_path(dir, dungeon, 14), door, nullptr)) {
             blit_clipped_to_window(scr, door, kViewportX, kViewportY);

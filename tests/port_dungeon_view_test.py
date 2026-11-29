@@ -53,6 +53,8 @@ SPAWN_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1.png")
 EAST_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_east.png")
 NORTH_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_north.png")
 ROOM_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_room.png")
+MINE_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_mine_joanna.png")
+MINE_SAVE = os.path.join(ROOT, "saves", "dng43-Joanna-85377b06.sav")
 
 # Viewport window (matches kViewportX/Y/W/H in port/dungeon.h).
 VX, VY, VW, VH = 10, 11, 120, 119
@@ -65,6 +67,13 @@ def walk(keys, shot):
         cmd += ["--walk-keys", keys]
     cmd += ["--shot", shot]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+
+
+def walk_save(save, shot):
+    subprocess.run([os.path.join(ROOT, "lof"), "--dir", GAME, "--headless",
+                    "--walk", "--save", save, "--shot", shot],
+                   check=True, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
 
 
@@ -161,6 +170,16 @@ def main() -> int:
                        stderr=subprocess.DEVNULL)
         check("room", match("/tmp/port_dungeon_room.png", ROOM_ORACLE), 0.95,
               ", corridor/room (facing S, slot-0 suppressed)")
+
+    # The Mines (DNG43, tileset D3, monster-free): a doorway ahead with OPEN
+    # floor beyond is seen *through* (the tiler renders the room), not drawn as
+    # the closed door-face sprite.  This is the non-D5 pose that exposed the old
+    # unconditional tile-7 -> DP014 rule (0.40); the see-through rule lifts it to
+    # 0.83.  Residue is over-drawn near pieces (masked-blitter territory).
+    if os.path.exists(MINE_ORACLE) and os.path.exists(MINE_SAVE):
+        walk_save(MINE_SAVE, "/tmp/port_dungeon_mine.png")
+        check("mine", match("/tmp/port_dungeon_mine.png", MINE_ORACLE), 0.80,
+              ", see-through doorway (tiler)")
 
     return rc
 
