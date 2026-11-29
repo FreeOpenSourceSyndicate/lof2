@@ -30,8 +30,14 @@ namespace lofport {
 struct CombatRng {
     uint32_t seed = 1;
 
-    int rand15();
-    int below(int n);  // rand() % n
+    int rand15() {
+        seed = seed * 0x343FDu + 0x269EC3u;
+        return (int)((seed >> 16) & 0x7FFFu);
+    }
+    int below(int n) {  // rand() % n
+        if (n <= 0) return 0;
+        return rand15() % n;
+    }
 };
 
 enum CombatAction : uint8_t {

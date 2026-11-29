@@ -2,16 +2,6 @@
 
 namespace lofport {
 
-int CombatRng::rand15() {
-    seed = seed * 0x343FDu + 0x269EC3u;
-    return (int)((seed >> 16) & 0x7FFFu);
-}
-
-int CombatRng::below(int n) {
-    if (n <= 0) return 0;
-    return rand15() % n;
-}
-
 int xp_per_damage(int combat_record_2c) {
     // The engine's table at [0xafc6]:0xf37 (see combat.h).  Indices past the
     // measured 13 bytes are not read by any shipped NSC record (+0x2c <= 8).

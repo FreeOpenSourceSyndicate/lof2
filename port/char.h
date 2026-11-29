@@ -770,8 +770,23 @@ enum CharOffset : size_t {
     // (0x210E8) loops the slots only up to this count.  It equals the number of
     // non-empty slots in every shipped ROST/GAMES record.
     kCharInvUsed6b = 0x6b,  // byte: used inventory-slot count (0..48)
-    // +0x25 is a load/carry capacity byte (10 for most, 15 for Cassandra).
-    kCharLoad25    = 0x25,  // byte: carrying capacity / load
+    // The nine training skill bytes, in the level-up ability table's order
+    // (image 0x91C6..0x9334 handlers; the ability-name table at ds:0xb28 lists
+    // Negotiating, Attack, Defence, Concentration, Pick-pocketing, Stalking,
+    // Trap detecting, Trap disarming, Lock picking, and the cs jump table at
+    // image 0x933A maps index -> handler).  +0x25 was earlier annotated a
+    // "carrying capacity"; it is the Negotiating skill (the sell haggling
+    // bonus reads it, and the level-up handler 0 increments it).
+    kCharSkillNegotiating25 = 0x25,  // byte: Negotiating
+    kCharSkillAttack27      = 0x27,  // byte: Attack
+    kCharSkillDefence28     = 0x28,  // byte: Defence
+    kCharSkillConcentration2b = 0x2b,// byte: Concentration
+    kCharSkillPickpocket2d  = 0x2d,  // byte: Pick-pocketing
+    kCharSkillStalking30    = 0x30,  // byte: Stalking
+    kCharSkillTrapDetect32  = 0x32,  // byte: Trap detecting
+    kCharSkillTrapDisarm34  = 0x34,  // byte: Trap disarming
+    kCharSkillLockpick36    = 0x36,  // byte: Lock picking
+    kCharLoad25    = 0x25,  // byte: alias of kCharSkillNegotiating25
     // The carried-weight pair, grounded in the weight routine (image 0x1BB32)
     // and the load check (image 0x19B54 / 0x2965f):
     //   +0x64  maximum carryable weight.  Seeded 0x1324 (4900) by the init
@@ -945,7 +960,8 @@ struct CharSheet {
     // line shows this pair (equal at rest).  See kCharMagMax68.
     uint8_t  mag_max68 = 0;  // +0x68  maximum magic points
     uint8_t  mag_cur69 = 0;  // +0x69  current magic points
-    uint8_t  load25 = 0;     // +0x25  carrying capacity / load
+    uint8_t  load25 = 0;     // +0x25  alias of kCharSkillNegotiating25 (the
+                             //   Negotiating skill; the sell haggling reads it)
     uint16_t weight_max = 0; // +0x64  maximum carryable weight (see kCharWeight64)
     uint16_t weight_cur = 0; // +0x66  currently carried weight (see kCharWeight66)
     uint32_t gold = 0;       // +0x72  gold (low word +0x72, high word +0x74)
@@ -1417,15 +1433,30 @@ bool learn_spells(SaveChar& c, int capacity);
 // emulator: Joanna 4 spells -> 60 gold).
 int learn_cost(int capacity, int learned);
 
-// The level-up routine (image 0x9144..0x99F7): level (+0x17) += 1, HP (current
-// +0x22 and max +0x20) += hp_gain (the engine's rand(10)+1), the four capped-100
-// fields +0x30/+0x32/+0x34/+0x36 += 1, then the derived-stat recompute (magic,
-// weight, base Con, speed, base stat).  Strength/Dexterity/Wisdom are NOT
-// touched.  `hp_gain` is the caller's roll.
+// The level-up routine (image 0x9144..0x99F7), fully transcribed:
+//   * level (+0x17) += 1, then HP current (+0x22) and max (+0x20) += rand(10)+1
+//     (the engine rolls it at 0x9164; `hp_gain` overrides that roll for the
+//     deterministic CLI/tests *when no rng is supplied* — see below);
+//   * two ability-learn picks (0x9354..0x945E): each rolls rand(9) (0x9368),
+//     re-rolls while table[profession*9 + idx] is 0 (ds:0x9c2, image 0x3D1E2),
+//     prints "<name> profits from training, <ability> improves!" and then the
+//     cs jump table at image 0x933A dispatches to handler `idx`, which increments
+//     every skill byte from `idx` through the last (the nine handlers
+//     0x91C6..0x9334 fall through into each other), each capped at 100;
+//   * a periodic attribute gain (0x9489 `level % 3 == 0`): rand(4) selects one
+//     of Con(+0x44)/Str(+0x45)/Dex(+0x46)/Wis(+0x48), +1 capped at 0x13 (19);
+//   * the derived-stat recompute (0x96F7..0x99F7, see recompute_derived_stats).
+// The RNG is the engine's CombatRng (combat.h); when `rng` is null a
+// default-seeded local one is used (the engine seeds from the BIOS tick, so a
+// run-time seed is not reproducible; CombatRng's default seed is the project's
+// deterministic one, matching combat).  The engine consumes the HP roll first,
+// so the stream is advanced by one rand(10) even when `hp_gain` overrides it.
 struct LevelUpResult {
     int hp_gain = 0;
     int new_level = 0;
-    std::vector<std::string> improved;  // fields that actually rose
+    std::vector<std::string> improved;  // the engine's "<skill> improves!" names
+    int skill_gain[9] = {};             // bytes actually added to each of the nine
+                                        // skill fields, in the ability-table order
 };
 // Recompute derived stats at the character's current level: magic max (+0x68)
 // from the profession x level table plus the Wisdom/Intelligence bonuses
@@ -1434,7 +1465,11 @@ struct LevelUpResult {
 // its own to verify the absolute fields against a saved character.
 void recompute_derived_stats(SaveChar& c);
 
-LevelUpResult level_up(SaveChar& c, int hp_gain);
+struct CombatRng;
+// `hp_gain` is the port's pre-rolled HP (the engine's rand(10)+1).  Pass an
+// `rng` to let the routine roll it itself and to drive the ability/attribute
+// picks with a known stream; the CLI passes no rng and keeps its explicit HP.
+LevelUpResult level_up(SaveChar& c, int hp_gain, CombatRng* rng = nullptr);
 
 // The House-of-Trades training fee for a profession index (0..11).  Measured
 // from DOSBox by patching + re-sealing a save and reading "The costs of
@@ -1463,7 +1498,8 @@ struct TrainResult {
     uint32_t gold_cost = 0;
     LevelUpResult level;
 };
-TrainResult train_character(SaveGame& sg, int char_idx, int payer_idx, int hp_gain);
+TrainResult train_character(SaveGame& sg, int char_idx, int payer_idx, int hp_gain,
+                            CombatRng* rng = nullptr);
 
 // Load GAMES/GAMEn; ok is false only if the file is too short or the header is
 // not the expected magic.
