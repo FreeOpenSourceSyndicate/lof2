@@ -1326,10 +1326,12 @@ static bool fire_cell_event(const std::string& dir, uint16_t& location,
             // (the record's 19-byte NUL-padded field stops the copy).  The
             // engine's own line is " joins the companionship." (image 0x44E05);
             // the sibling " finds no place in the team to join the companions."
-            // covers a full party.  The port prints the success line and does
-            // not yet mutate the roster (G-018: which free slot, the party
-            // capacity, and where the recruit's *stats* come from).
+            // covers a full party.  recruit_join() runs the full NSC init (0x1D99A):
+            // present=1, the name, the class fields from the SNSC stats block.
             printf("lof:   %s joins the companionship.\n", who.c_str());
+            if (sg != nullptr && !recruit_join(*sg, classes[(size_t)r.class_eb], rng))
+                printf("lof:   %s finds no place in the team to join the companions.\n",
+                       who.c_str());
         } else {
             printf("lof:   (recruit class %u missing from SYST/SNSC)\n",
                    (unsigned)r.class_eb);

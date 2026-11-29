@@ -1222,6 +1222,18 @@ constexpr int kItemAmulet = 120;
 // 0x6b3d..0x6b6b is shop bookkeeping and is not reproduced here.)
 int give_item(SaveChar& c, int item_index);
 
+struct CombatRng;
+
+// The full recruit init (image 0x1D99A): create a visible NSC in the first empty
+// (present==0) slot -- memset, copy the SNSC class name (<=10 bytes), roll HP from
+// stats[6] (re-rolled while < stats[6]/2, clamped >=1), then write the class
+// fields from the SNSC 40-byte stats block: +0x1b=12, +0x1c=stats[8],
+// +0x1d=+0x1e=100-stats[7], +0x20/+0x22=HP, +0x4e=100, +0x50=0, +0x56=stats[0x10],
+// +0x64=0x1324, +0x70=rand(5)+1, +0x18=stats[0x26], +0x14=stats[0x14], present=1.
+// The per-character stats (+0x44..) stay 0 (the NSC's `??` sheet).  Verified
+// field-for-field against the owner's GAME4 Siegurd (all but the RNG rolls).
+bool recruit_join(SaveGame& g, const SnsRecord& rec, CombatRng* rng = nullptr);
+
 // Combine the item in inventory `slot` with its paired item (the item's f5
 // index) if that pair is also carried (item effects 15/40).  Removes both and
 // adds the result item, whose index is max(a,b)+1 -- verified against the

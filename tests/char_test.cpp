@@ -1293,6 +1293,44 @@ static void test_combine_item() {
     assert(d.raw[kCharInv82 + e*4] == 94);
 }
 
+static void test_recruit_join() {
+    // 0x1D99A full NSC init: present=1 + class fields from the SNSC 40-byte stats
+    // block; per-character stats (+0x44..) stay 0 (the `??` sheet).  Verified
+    // field-for-field against owner GAME4 Siegurd except the RNG rolls.
+    SnsRecord rec;
+    rec.singular = "Siegurd";
+    for (int i = 0; i < 40; i++) rec.stats[i] = 0;
+    rec.stats[6] = 12;    // HP roll max  -> HP in [6,12]
+    rec.stats[7] = 10;    // -> +0x1d/+0x1e = 90
+    rec.stats[8] = 65;    // -> +0x1c
+    rec.stats[0x10] = 4;  // -> +0x56
+    rec.stats[0x14] = 18; // -> +0x14 (word)
+    rec.stats[0x26] = 1;  // -> +0x18
+    SaveGame g; g.chars.resize(kSaveCharCount);
+    CombatRng rng;
+    assert(recruit_join(g, rec, &rng));
+    SaveChar& c = g.chars[0];
+    assert(c.present == 1 && c.raw[0] == 1);
+    assert(c.name == "Siegurd");
+    assert(c.raw[0x1b] == 12);
+    assert(c.raw[0x1c] == 65);
+    assert(c.raw[0x1d] == 90 && c.raw[0x1e] == 90);
+    assert(c.raw[0x18] == 1);
+    assert((c.raw[0x14] | (c.raw[0x15] << 8)) == 18);
+    assert(c.raw[0x56] == 4);
+    assert((c.raw[0x4e] | (c.raw[0x4f] << 8)) == 100);
+    assert((c.raw[0x50] | (c.raw[0x51] << 8)) == 0);
+    assert((c.raw[0x64] | (c.raw[0x65] << 8)) == 0x1324);
+    int hp = c.raw[0x20] | (c.raw[0x21] << 8);
+    assert(hp >= 6 && hp <= 12 && hp == (c.raw[0x22] | (c.raw[0x23] << 8)));
+    assert(c.raw[0x70] >= 1 && c.raw[0x70] <= 5);
+    for (int k = 0; k < 5; k++) assert(c.raw[0x44 + k] == 0);  // stats stay 0 (??)
+    for (auto& ch : g.chars) ch.present = 1;                   // full party
+    assert(!recruit_join(g, rec, &rng));
+    printf("char_test: recruit join ok (full NSC init: present=1, class fields, stats=0)\n");
+}
+
+
 static void test_world_tick() {
     // world_tick: clock phase +1 wrap >7->0 (0x25C01), timer +0x57=4, MP regen
     // max(1,MPmax>>3) clamped, HP unchanged (docs/notes-clock.md).
@@ -2171,6 +2209,7 @@ int main(int argc, char** argv) {
     test_remove_sell();
     test_world_tick();
     test_combine_item();
+    test_recruit_join();
     test_rest_effect();
     test_temple_heal();
     test_temple_revive();

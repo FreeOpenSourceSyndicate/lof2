@@ -324,6 +324,46 @@ int give_item(SaveChar& c, int item_index) {
     return slot;
 }
 
+bool recruit_join(SaveGame& g, const SnsRecord& rec, CombatRng* rng) {
+    CombatRng local;
+    CombatRng& R = rng ? *rng : local;
+    auto S = [&](int i) -> int { return (i >= 0 && i < 40) ? rec.stats[i] : 0; };
+    for (SaveChar& c : g.chars) {
+        if (c.present) continue;                 // first empty slot (present == 0)
+        c.raw.fill(0);                           // 0x1D9C3 memset the whole slot
+        std::string n = rec.singular.substr(0, 10);   // 0x1D9D6 copy the name (10 bytes)
+        std::memcpy(c.raw.data() + 1, n.data(), n.size());
+        const int half = S(6) / 2;               // HP roll, re-rolled while < half
+        int hp = R.below(S(6)) + 1;
+        for (int k = 0; k < 256 && hp < half; k++) hp = R.below(S(6)) + 1;
+        if (hp < 1) hp = 1;
+        auto w8 = [&](int o, int v) { c.raw[o] = (uint8_t)v; };
+        auto w16 = [&](int o, int v) {
+            c.raw[o] = (uint8_t)(v & 0xff); c.raw[o + 1] = (uint8_t)((v >> 8) & 0xff);
+        };
+        w8(0x18, S(0x26));
+        w8(0x1b, 12);
+        w8(0x1c, S(8));
+        w8(0x1d, 100 - S(7));
+        w8(0x1e, 100 - S(7));
+        w16(0x14, S(0x14));
+        w16(0x20, hp);
+        w16(0x22, hp);
+        w16(0x4e, 100);
+        w16(0x50, 0);
+        w8(0x56, S(0x10));
+        w16(0x64, 0x1324);
+        w8(0x70, R.below(5) + 1);
+        c.raw[0] = 1;                            // present (0x1DCB3)
+        c.present = 1;
+        c.name = n;
+        c.profession = 12;
+        c.panel_stat = S(8);
+        return true;
+    }
+    return false;
+}
+
 bool combine_item(SaveChar& c, int slot) {
     if (slot < 0 || slot >= (int)kCharInvCount) return false;
     uint8_t* pa = &c.raw[kCharInv82 + slot * 4];

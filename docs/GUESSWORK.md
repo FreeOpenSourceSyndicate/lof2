@@ -315,8 +315,19 @@ clears the cell event and shows the accept speech; a **later finalize step** set
 `+0x64`=36) — that finalize is **undecoded**.  GAME5's Siegurd is a ROST-edit
 corruption: it kept the all-zero stat block (still an NSC) but its skill fields
 (`+0x25..`) were filled to 100 → the sheet shows `00` (100 wrapped) instead of
-`??`.  Next: decode the finalize step, the `??` sheet render, and the
-class-based combat / no-equip rule.
+`??`.  **Finalize DECODED + IMPLEMENTED 2026-11-29 (M):** the "finalize" is the *rest*
+of `0x1D99A` (I'd stopped decoding at `0x1da27`; the routine runs to `0x1DCBB`).
+Full field map, taken from the SNSC 40-byte stats block (`stats[i]` = record byte
+`38+i`) and **verified field-for-field against GAME4 Siegurd**: `present`=1
+(`0x1DCB3 mov es:[bx+si],1`), `+0x1b`=12, `+0x1c=stats[8]`, `+0x1d`=`+0x1e`=
+100−`stats[7]`, HP `+0x20`/`+0x22` = `rand(stats[6])+1` re-rolled while
+< `stats[6]`/2 (so `[stats[6]/2, stats[6]]`), `+0x4e`=100, `+0x50`=0,
+`+0x56=stats[0x10]`, `+0x64`=0x1324, `+0x70`=`rand(5)+1`, `+0x18=stats[0x26]`,
+`+0x14=stats[0x14]`; the per-char stats (`+0x44..`) stay 0 (the `??` sheet).
+Implemented as `recruit_join()` (`port/char.{h,cpp}`, wired into `fire_cell_event`
+type-1), pinned by `char_test::test_recruit_join`.  Still open: the post-recruit
+**HP recompute** (GAME4 shows 72, not the join roll), the `??` sheet render, and
+the class-based combat / no-equip rule.
 
 ### G-016 — the `SpecType` labels come from record text, not from code
 
