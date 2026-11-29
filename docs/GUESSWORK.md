@@ -296,6 +296,17 @@ only the name and `+0x55`, no stats and no present flag — it does **not** crea
 a functional member on its own.  Open: whether `[0xb036]`/`[0xb0d2]` alias, and
 where (if anywhere) `present`/HP are set.  Do not synthesise stats until that is
 read.
+**Update 2026-11-29 (M):** re-decoded `0x1D99A` end-to-end.  It `memset(slot,0,0x19A)`
+(so `present`=0 *and every* field 0), then copies only the SNSC record's first 10
+bytes (the name) into `slot[1..10]` (the loop stops at `[bp-4]==0xa`).  No HP, no
+stats, no `present`.  The join path `0x20EF6` also sets nothing before the display
+refresh (`lcall 0x2a7d:0x449a`).  The segment globals `0xb036` (copy) and `0xb0d2`
+(display) have **no `mov [addr],ax` setter** anywhere in the image (`a3/89 06/c7 06`
+scan = 0 hits), so they are loader/data-initialised, and the alias + *where* a
+recruit's `present`/HP are set is still undecoded.  **Conclusion: the recruit join
+is blocked on the party/ROST structure setup** — a faithful port would reproduce a
+`present`=0 name-only slot (invisible), and making it functional needs the stats
+decode.  Left blocked; not guessed.
 
 ### G-016 — the `SpecType` labels come from record text, not from code
 
