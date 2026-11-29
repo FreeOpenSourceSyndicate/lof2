@@ -19,7 +19,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-A<nnn>`, numbered from
 | BLK-A002 | A (dungeons) | Maintainer | Medium | **Resolved** (2026-11-12) | — |
 | BLK-A003 | A (dungeons) | Agent A | Medium | **Resolved** (2026-11-08) | — |
 | BLK-A004 | A (dungeons) | Maintainer | Medium | Resolved | — |
-| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29:** the `dungeon_slot1_moved.png`/`_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). `render_dungeon_first_person` now ships: tiler composite for dungeon tilesets (spawn 0.99, East corridor 0.93) + **door-face dispatch** (door tile 7 ahead → single `DP014`, North 0.59→0.997), all derived from genuine DOSBox captures (Round 60). Genuine oracles: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. **Round 61:** slot-0 dispatch fixed — slot 0 is the `(10,11)` back-wall tile `DP036`; drawing it for a near wall wiped the viewport (room pose (16,3) N 0.18→0.65), now suppressed (base owns `(10,11)`), guarded by `dungeon_test.cpp` + a `room` row (`dungeon_slot1_room.png`, floor 0.60). Remaining: door-face on non-D5 tilesets, the code 7/8 side-wall drawer selection (E/W left-right swap measured 0.93→0.95 / 0.86→0.92 but hurts the room pose, so *not* shipped — needs clean side-wall oracles), and the masked sub-pixel blitter (the ~35% room-view residue; its per-row mask was never captured). (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
+| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29:** the `dungeon_slot1_moved.png`/`_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). `render_dungeon_first_person` now ships: tiler composite for dungeon tilesets (spawn 0.99, East corridor 0.93) + **door-face dispatch** (door tile 7 ahead → single `DP014`, North 0.59→0.997), all derived from genuine DOSBox captures (Round 60). Genuine oracles: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. **Round 61:** slot-0 dispatch fixed — slot 0 is the `(10,11)` back-wall tile `DP036`; drawing it for a near wall wiped the viewport (room pose (16,3) N 0.18→0.65), now suppressed (base owns `(10,11)`), guarded by `dungeon_test.cpp` + a `room` row (`dungeon_slot1_room.png`, floor 0.60). Remaining: door-face on non-D5 tilesets, and the masked sub-pixel blitter (the ~35% room-view residue; its per-row mask was never captured). **Round 62:** the code 7/8 drawer is **fixed** — 7→drawer A, 8→drawer B unconditionally (the port had swapped them on the E/W side flag); East 0.928→0.947, spawn/N/room unchanged. (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
 | BLK-A006 | A (dungeons) | Maintainer | High | **Resolved** (2026-11-08) | — |
 
 ---
@@ -1413,3 +1413,16 @@ from the emulator; see the earlier "masked AND-OR" entry); the code 7/8 side-wal
 drawer rule for both facings (needs clean side-wall oracles — adjacent-to-spawn
 poses only, since distant rooms spawn roaming monsters); door-face on a non-D5
 tileset.
+
+### BLK-A005 — code 7/8 drawer is fixed A/B (Round 62)
+The wall-code drawer selection is **not** side-flag dependent: code **7 ->
+drawer A**, code **8 -> drawer B**, always (6/7 -> A, 8/0xa -> B, 0xc -> C).  The
+port had been swapping 7/8 on the E/W side flag (`left = side_flag ? B : A`),
+which made the E/W corridor views wrong while N/S were right.  Fix in
+`dungeon_view_pieces`: drop the side-flag term.  Measured: East 0.928 -> 0.947,
+spawn/N/room unchanged (0.988 / 0.997 / 0.654).  This is the *consistent* rule -
+the earlier global flip captured the East gain but dropped the room pose to 0.63.
+Guards: `test_view_pieces` asserts 7->DP057 / 8->DP035 for both side-flag values;
+a new block asserts the piece list is side-flag-independent for a pose with both
+codes (DNG05 (18,3) W).  Still open: masked sub-pixel blitter (room residue),
+door-face on a non-D5 tileset.

@@ -725,6 +725,24 @@ static void test_base_view(const std::string& dir) {
         }
     }
 
+    // The code-7/8 -> drawer A/B mapping is fixed: the L/R side flag must not
+    // change the piece list (an earlier swap-on-E/W regressed side poses).
+    {
+        Dungeon rr;
+        if (load_dungeon(dir + "/DNG05", rr)) {
+            DungeonPos p{18, 3, 3};              // facing W: has both a 7 and an 8 cell
+            uint8_t codes[22];
+            dungeon_view_codes(rr, p, codes);
+            auto pa = dungeon_view_pieces(codes, true);
+            auto pb = dungeon_view_pieces(codes, false);
+            assert(pa.size() == pb.size());
+            for (size_t k = 0; k < pa.size(); k++) {
+                assert(pa[k].dp == pb[k].dp && pa[k].x == pb[k].x && pa[k].y == pb[k].y);
+            }
+            std::printf("dungeon_test: code 7/8 drawer fixed (side flag ignored)\n");
+        }
+    }
+
     // The outdoor bank (D0) ships no DP058..DP060, so asking for them would name
     // a file that is not on disk.  Ground truth (docs/notes-a.md Round 50): the
     // engine draws DP001 for a wall ahead in D0, not a flat wall face.  The
@@ -1910,19 +1928,19 @@ static void test_view_pieces() {
     p = dungeon_view_pieces(codes, false);
     assert(p.size() == 2 && p[0].dp == 55 && p[1].dp == 42);
     codes[13] = 0;
-    // code 7/8 swap near/far drawer by the side flag
+    // code 7 -> drawer A, code 8 -> drawer B, FIXED regardless of the side flag
     codes[14] = 7;
     assert(dungeon_view_pieces(codes, false)[0].dp == 57);
-    assert(dungeon_view_pieces(codes, true)[0].dp == 35);
+    assert(dungeon_view_pieces(codes, true)[0].dp == 57);
     codes[14] = 8;
     assert(dungeon_view_pieces(codes, false)[0].dp == 35);
-    assert(dungeon_view_pieces(codes, true)[0].dp == 57);
+    assert(dungeon_view_pieces(codes, true)[0].dp == 35);
     codes[14] = 0;
     // far-row depth loop: cell 0x44 (index 16) code 6 -> slot 22 drawer A -> DP039 @ (20,61)
     codes[16] = 6;
     p = dungeon_view_pieces(codes, false);
     assert(p.size() == 1 && p[0].dp == 39 && p[0].x == 20 && p[0].y == 61);
-    printf("view_pieces: ok (dispatch A/B/C + side-flag swap + far-row)\n");
+    printf("view_pieces: ok (dispatch A/B/C + fixed 7/8 drawer + far-row)\n");
 }
 
 static void test_view_tiled(const std::string& gameDir) {

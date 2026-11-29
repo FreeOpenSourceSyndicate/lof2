@@ -3980,3 +3980,36 @@ drawer selection is still open (needs clean side-wall oracles for both facings).
 random-encounter trap from Round 59).  Discarded.  Only poses adjacent to spawn
 stayed monster-free; distant rooms need a game-time pause or repeat-capture
 byte-identity check before they can serve as oracles.
+
+## Round 62 — code 7/8 drawer is fixed (A/B), not side-dependent
+
+Round 61 recorded a *rejected* experiment: swapping the code-7/8 left/right
+drawer lifts East 0.93->0.95 and West 0.86->0.92 but drops the room pose
+0.65->0.63, so it was not shipped.  That asymmetry pointed at the real rule: the
+engine maps **code 7 -> drawer A and code 8 -> drawer B unconditionally**; it
+does **not** swap them with the L/R side flag.  The port had been swapping
+(`left = side_flag ? B : A`), which is why E/W (side flag set) were wrong while
+N/S were right.
+
+Fix: `dungeon_view_pieces` now uses `6/7 -> A`, `8/0xa -> B`, `0xc -> C` with no
+side-flag term.  Measured against every genuine oracle:
+
+| pose | before | after |
+|------|-------|-------|
+| spawn S | 0.988 | 0.988 |
+| East corridor | 0.928 | **0.947** |
+| North door face | 0.997 | 0.997 |
+| room (16,3) N | 0.654 | 0.654 |
+
+So the fixed mapping captures the East gain *without* the room-pose regression
+the global flip caused — it is the consistent rule.  (West, not committed as an
+oracle, follows the same E/W side regime and previously improved 0.86->0.92
+under the flip, i.e. the identical change for side_flag-set poses.)
+
+Guards: `tests/dungeon_test.cpp::test_view_pieces` now asserts 7->DP057 (A) and
+8->DP035 (B) for **both** side-flag values, plus a `dungeon_test` block asserting
+the piece list is independent of the side flag for a pose with both a 7 and an 8
+(DNG05 (18,3) facing W).  `port_dungeon_view_test.py` East floor raised 0.90->0.93.
+
+Note: the L/R side flag still drives `dungeon_view_codes`'s tile-3 obj-2/4 -> 7/8
+choice (`side_flag ? 8 : 7`), which is the march's job and is unchanged.

@@ -137,7 +137,7 @@ def main() -> int:
 
     # Facing E: an open corridor with a doorway - the tiler's composite case.
     walk("0x4b", "/tmp/port_dungeon_east.png")
-    check("east", match("/tmp/port_dungeon_east.png", EAST_ORACLE), 0.90,
+    check("east", match("/tmp/port_dungeon_east.png", EAST_ORACLE), 0.93,
           ", composite corridor")
 
     # Facing N: a door face one cell ahead (tile 7) - the engine draws the
