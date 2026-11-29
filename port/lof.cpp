@@ -1312,19 +1312,24 @@ static bool fire_cell_event(const std::string& dir, uint16_t& location,
     // (pinned by test_recruit_class and test_recruit_field_guard); only the
     // justification was wrong.
     //
-    // The accept path clears the slot (0x1D99A) and copies the SNSC class name;
-    // the " joins the companionship." line is at image string 0x4a2ff.
-    // The join is implemented faithfully: 0x1D99A creates a *name-only*,
-    // present=0 slot (the display skips present==0), so the recruit is stored but
-    // not shown -- the engine's own minimal behaviour (G-018, decoded 2026-11-29).
+    // The join itself is not implemented: the accept path clears the slot, copies
+    // the SNSC record, appends the record's `+0xc9` speech and prints
+    // " joins the companionship." (image string at file offset 0x4a2ff).  This
+    // branch only reports the class the event names.
     if (r.type == 1 && r.has_class()) {
         std::vector<SnsRecord> classes = load_snsc(dir + "/SYST/SNSC");
         if (r.class_eb < classes.size()) {
             const std::string& who = classes[(size_t)r.class_eb].singular;
+            // The join path (0x20EF6..) calls 0x1D99A with the SNSC record and a
+            // free slot; 0x1D99A zeroes the 0x19a-byte slot and copies
+            // `strlen(record)` bytes into `slot[1..]` -- i.e. the class *name*
+            // (the record's 19-byte NUL-padded field stops the copy).  The
+            // engine's own line is " joins the companionship." (image 0x44E05);
+            // the sibling " finds no place in the team to join the companions."
+            // covers a full party.  The port prints the success line and does
+            // not yet mutate the roster (G-018: which free slot, the party
+            // capacity, and where the recruit's *stats* come from).
             printf("lof:   %s joins the companionship.\n", who.c_str());
-            if (sg == nullptr || !recruit_join(*sg, who))
-                printf("lof:   %s finds no place in the team to join the companions.\n",
-                       who.c_str());
         } else {
             printf("lof:   (recruit class %u missing from SYST/SNSC)\n",
                    (unsigned)r.class_eb);

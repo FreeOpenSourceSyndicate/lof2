@@ -324,21 +324,6 @@ int give_item(SaveChar& c, int item_index) {
     return slot;
 }
 
-bool recruit_join(SaveGame& g, const std::string& name) {
-    for (SaveChar& c : g.chars) {
-        if (c.present) continue;                // first empty slot (present == 0)
-        c.raw.fill(0);                          // 0x1D99A memsets the whole 0x19A slot
-        std::string n = name.substr(0, 10);     // the copy loop stops at [bp-4] == 0xa
-        std::memcpy(c.raw.data() + 1, n.data(), n.size());
-        c.present = 0;                          // present is part of the zeroed slot
-        c.name = n;
-        c.profession = 0xff;
-        c.panel_stat = 0;
-        return true;
-    }
-    return false;
-}
-
 bool combine_item(SaveChar& c, int slot) {
     if (slot < 0 || slot >= (int)kCharInvCount) return false;
     uint8_t* pa = &c.raw[kCharInv82 + slot * 4];
