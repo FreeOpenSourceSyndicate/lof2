@@ -2911,3 +2911,28 @@ font (CHR1 band 2 cell 1 — matched exactly).  Text matches
 panel); `tests/port_emporium_buy_test.py` in `make golden-port`.  Remaining P-7:
 wire (B)uy->char-digit->list into the `--ui` Emporium flow + the buy-from-list
 selection; (S)ell still blocked (BLK-B006).
+
+## Level-up re-decode 2026-11-26 (image 0x9144..0x96E6) — corrects the 2026-11-24 note
+
+The earlier note "level_up never writes the attributes (+0x45/+0x46/+0x48)" is
+**WRONG** — the routine *does* gain attributes and more skills than the port does.
+Decoded facts (capstone on the runtime image):
+* **Nine capped-100 skill bytes** are incremented (`add ax,<off>; les bx; cmp
+  es:[bx],0x64; inc`) at record offsets **+0x25, +0x27, +0x28, +0x2b, +0x2d,
+  +0x30, +0x32, +0x34, +0x36**.  The port only does the last four — it is
+  missing **+0x25/+0x27/+0x28/+0x2b/+0x2d** (0x91E6..0x9334).
+* **A periodic attribute gain** exists: a `div 3` on the level (0x9489) gates it
+  to every 3rd level, then a switch (0x950F.., selector = the result of
+  `lcall 0x2a7d,0x2f6a`) increments **ONE** of Con(+0x44)/Str(+0x45)/Dex(+0x46)/
+  Wis(+0x48), each **capped at 0x13 = 19** (0x952E/0x959C/0x960A/0x9678).
+* A **random spell/ability-learn loop** (0x9368..0x93AA): `lcall 0x2a7d,0x2f6a`
+  with arg 9 returns a 0-9 index; it looks up `[profession(+0x1b)*9 + idx]` in a
+  table at `[0xaf6c]:0x9c2` and re-rolls while that byte is 0, else prints the
+  learned ability's name.
+* **Control flow caveat (why no code change yet):** the nine-skill block
+  (0x91C6..0x9334) is *skipped* by the normal entry (`0x91C3 jmp 0x9354`); it is
+  reached from a separate path.  So the port's simplified `level_up` (four
+  skills, no attributes) is not faithful, but neither is a naive "add 5 offsets".
+  Finishing it needs a full control-flow trace (which entry reaches which block,
+  and the `0x2a7d:0x2f6a` RNG's distribution).  **Do not change `level_up` to a
+  partial set without that trace** — that is how the 2026-11-24 misread happened.
