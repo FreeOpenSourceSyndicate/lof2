@@ -652,9 +652,11 @@ int dungeon_slot_dp(ViewDrawer d, int slot);    // DP number, or -1 if unused
 struct ViewTile { int dp; int x; int y; };
 
 // Compose the first-person view pieces from the 22 per-cell wall codes (the
-// march output; `codes[i]` is the code for cell offset 0x34+i, i = 0..21) and
-// the L/R side flag (set when the party faces east/west).  Returns the pieces
-// in blit order (far cells first); the base DP001 is drawn separately first.
+// march output; `codes[i]` is the code for cell offset 0x34+i, i = 0..21).
+// Returns the pieces in blit order (far cells first); the base DP001 is drawn
+// separately first.  `side_flag` (east/west facing) is accepted for API
+// stability but does not affect the drawer selection - codes 6/7 always use
+// drawer A and 8/0xa drawer B.
 std::vector<ViewTile> dungeon_view_pieces(const uint8_t* codes, bool side_flag);
 
 // Compose the first-person viewport into `scr` from the 22 per-cell wall codes:

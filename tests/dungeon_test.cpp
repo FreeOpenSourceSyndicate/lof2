@@ -633,9 +633,11 @@ static void test_base_view(const std::string& dir) {
         assert(dungeon_base_view_index(o, q, false) == 36);
     }
 
-    // Real DNG05: entry (17,3) facing 2 (S) -> ahead (17,4) is tile 3 -> wall;
-    // turned to face N the ahead cell (17,2) is tile 7 -> the corridor case,
-    // which has no single sprite and so also falls back to the wall view.
+    // Real DNG05: entry (17,3) facing 2 (S) -> ahead (17,4) is tile 3 -> wall.
+    // This exercises the *superseded* dungeon_base_view_index (which keys off the
+    // stopping cell's code and returns DP001 for all three here); the live view
+    // is render_dungeon_first_person, which draws a door-face sprite for the
+    // tile-7 case (see the door-face dispatch test below).
     Dungeon r;
     if (load_dungeon(dir + "/DNG05", r)) {
         DungeonPos e; dungeon_place_entry(r, e);
@@ -643,7 +645,7 @@ static void test_base_view(const std::string& dir) {
         assert(r.tile(17, 4) == 3 && dungeon_base_view_index(r, e) == 1);
         e.facing = 0;
         assert(r.tile(17, 2) == 7 && dungeon_base_view_index(r, e) == 1);
-        // Facing E the ahead cell (18,3) is open room (tile 0) -> wall view too.
+        // Facing E the ahead cell (18,3) is open room (tile 0).
         e.facing = 1;
         assert(r.tile(18, 3) == 0 && dungeon_base_view_index(r, e) == 1);
         std::printf("dungeon_test: base-view selection verified (DNG05 entry)\n");
@@ -664,6 +666,81 @@ static void test_base_view(const std::string& dir) {
         assert(render_dungeon_tiled(b, root, 5, codes, q.facing == 1 ||
                                                          q.facing == 3));
         assert(a.pixels == b.pixels);
+    }
+
+    // Door-face vs composite dispatch (BLK-A005): a door tile (7) directly ahead
+    // is drawn as the single pre-rendered door-face sprite (D5 -> DP014); an
+    // open cell ahead (tile 0) stays a corridor composite.  The discriminator is
+    // the tile ahead, not the march depth: the north pose (ahead 7) and the
+    // (4,2) pose (ahead 0) are both depth 2, yet the DOSBox oracles show a
+    // single DP014 door (0.997) and a corridor (tiler 0.960) respectively.
+    {
+        Dungeon rr;
+        if (load_dungeon(dir + "/DNG05", rr)) {
+            EgaImage door_img;
+            assert(load_ega_image(dungeon_view_path(root, 5, 14), door_img));
+            Screen ref; ref.resize(320, 200); ref.clear(0);
+            blit_image(ref, door_img, kViewportX, kViewportY);
+
+            Screen door; door.resize(320, 200); door.clear(0);
+            DungeonPos dn{17, 3, 0};               // facing N, ahead (17,2)==7
+            assert(rr.tile(17, 2) == 7);
+            assert(render_dungeon_first_person(door, root, 5, rr, dn));
+
+            Screen open; open.resize(320, 200); open.clear(0);
+            DungeonPos dopen{4, 2, 2};              // facing S, ahead (4,3)==0
+            assert(rr.tile(4, 3) == 0);
+            assert(render_dungeon_first_person(open, root, 5, rr, dopen));
+
+            bool door_eq_ref = true, door_eq_open = true;
+            for (int yy = kViewportY; yy < kViewportY + kViewportH; yy++)
+                for (int xx = kViewportX; xx < kViewportX + kViewportW; xx++) {
+                    size_t o = (size_t)yy * 320 + xx;
+                    if (door.pixels[o] != ref.pixels[o]) door_eq_ref = false;
+                    if (door.pixels[o] != open.pixels[o]) door_eq_open = false;
+                }
+            assert(door_eq_ref);    // door ahead -> the single DP014 door-face blit
+            assert(!door_eq_open);  // open ahead -> a different (composite) view
+            std::printf("dungeon_test: door-face vs composite dispatch verified\n");
+        }
+    }
+
+    // Slot 0 is the (10,11) back-wall tile DP036; drawing it for a *near* wall
+    // wipes the whole viewport with a far-wall graphic (a genuine facing-N room
+    // view, DNG05 (16,3), scores 0.18 with it and 0.65 without).  The DP001 base
+    // owns (10,11), so slot 0 must never appear in the piece list.
+    {
+        Dungeon rr;
+        if (load_dungeon(dir + "/DNG05", rr)) {
+            DungeonPos room{16, 3, 0};            // facing N: cell ahead is a wall
+            uint8_t codes[22];
+            dungeon_view_codes(rr, room, codes);
+            assert(codes[1] == 6);                // near wall at the straight-ahead cell
+            bool slot0_drawn = false;
+            for (const ViewTile& t : dungeon_view_pieces(codes, false))
+                if (t.x == kViewportX && t.y == kViewportY && t.dp == 36)
+                    slot0_drawn = true;
+            assert(!slot0_drawn);
+            std::printf("dungeon_test: slot-0 back-wall tile suppressed (room view)\n");
+        }
+    }
+
+    // The code-7/8 -> drawer A/B mapping is fixed: the L/R side flag must not
+    // change the piece list (an earlier swap-on-E/W regressed side poses).
+    {
+        Dungeon rr;
+        if (load_dungeon(dir + "/DNG05", rr)) {
+            DungeonPos p{18, 3, 3};              // facing W: has both a 7 and an 8 cell
+            uint8_t codes[22];
+            dungeon_view_codes(rr, p, codes);
+            auto pa = dungeon_view_pieces(codes, true);
+            auto pb = dungeon_view_pieces(codes, false);
+            assert(pa.size() == pb.size());
+            for (size_t k = 0; k < pa.size(); k++) {
+                assert(pa[k].dp == pb[k].dp && pa[k].x == pb[k].x && pa[k].y == pb[k].y);
+            }
+            std::printf("dungeon_test: code 7/8 drawer fixed (side flag ignored)\n");
+        }
     }
 
     // The outdoor bank (D0) ships no DP058..DP060, so asking for them would name
@@ -1851,19 +1928,19 @@ static void test_view_pieces() {
     p = dungeon_view_pieces(codes, false);
     assert(p.size() == 2 && p[0].dp == 55 && p[1].dp == 42);
     codes[13] = 0;
-    // code 7/8 swap near/far drawer by the side flag
+    // code 7 -> drawer A, code 8 -> drawer B, FIXED regardless of the side flag
     codes[14] = 7;
     assert(dungeon_view_pieces(codes, false)[0].dp == 57);
-    assert(dungeon_view_pieces(codes, true)[0].dp == 35);
+    assert(dungeon_view_pieces(codes, true)[0].dp == 57);
     codes[14] = 8;
     assert(dungeon_view_pieces(codes, false)[0].dp == 35);
-    assert(dungeon_view_pieces(codes, true)[0].dp == 57);
+    assert(dungeon_view_pieces(codes, true)[0].dp == 35);
     codes[14] = 0;
     // far-row depth loop: cell 0x44 (index 16) code 6 -> slot 22 drawer A -> DP039 @ (20,61)
     codes[16] = 6;
     p = dungeon_view_pieces(codes, false);
     assert(p.size() == 1 && p[0].dp == 39 && p[0].x == 20 && p[0].y == 61);
-    printf("view_pieces: ok (dispatch A/B/C + side-flag swap + far-row)\n");
+    printf("view_pieces: ok (dispatch A/B/C + fixed 7/8 drawer + far-row)\n");
 }
 
 static void test_view_tiled(const std::string& gameDir) {

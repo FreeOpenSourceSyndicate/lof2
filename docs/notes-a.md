@@ -3897,3 +3897,130 @@ write-up: `ref/oracle/README.md` "⚠ Random encounters silently replace a dunge
 view".  None of the three committed oracles (`dungeon_slot1.png`, `_east.png`,
 `_north.png`) is contaminated: all three reproduce byte-for-byte across two
 independent sessions.
+
+## Round 60 (2026-11-29, work/dungeon-view) — BLK-A005: door-face dispatch derived (North 0.59 -> 0.997)
+
+Follow-up to Round 59.  With the encounter-oracle mistake corrected, the
+remaining gap was the North pose (facing a door: tiler 0.59 vs the single door
+sprite `EGA/D5/DP014` at 0.997).  I derived the rule empirically instead of
+guessing which sprite to draw.
+
+**Method.**  Captured four genuine facings at the Temple spawn (DNG05 (17,3)),
+fast snaps, plus one patched-pose capture.  Verified byte-reproducibility across
+sessions (window 1.0000) so no random encounter fired (see the capture-hygiene
+note).  For each pose: march depth (cells to the first view-opaque wall) and the
+**tile immediately ahead**, versus what the engine draws:
+
+| pose | tile ahead | march depth | engine view | tiler | best single |
+|------|-----------|-------------|-------------|-------|-------------|
+| spawn S        | 3 (wall) | 1 | DP001 + pieces / tiler | 0.97 | DP001 0.94 |
+| facing E       | 0 (floor)| 4 | composite corridor      | 0.93 | DP001 0.71 |
+| facing W       | 0 (floor)| 3 | composite corridor      | 0.86 | DP001 0.58 |
+| **(4,2) facing S** | 0 (floor) | 2 | composite corridor  | **0.96** | DP001 0.62 |
+| **facing N**   | **7 (door)** | 2 | **single DP014 door** | 0.59 | **DP014 0.997** |
+
+**The discriminator is the tile immediately ahead, not the march depth.**  The
+north pose and the (4,2) pose are *both* depth 2, yet north (ahead = door tile 7)
+is a single door-face sprite and (4,2) (ahead = open floor 0) is a corridor
+composite.  Earlier "depth 2 -> single sprite" would have been a guess that the
+(4,2) capture falsifies.
+
+**Rule (implemented in `render_dungeon_first_person`):** if the cell one step
+ahead is a **door tile (code 7)**, blit the single pre-rendered door-face sprite
+(`dungeon_view_path(dir, dungeon, 14)`; D5 -> `DP014`), else the tiler
+composite.  Slot 14 as the door view is consistent with the already-measured,
+already-tested `dungeon_base_view_index` mapping `0xa -> 14` ("doorway ->
+DP014").  Guarded by file existence with the tiler as fallback.
+
+**Result:** North 0.59 -> **0.997**; spawn/E/W/(4,2) unchanged (their ahead tile
+is not 7).  Unit guard `tests/dungeon_test.cpp` now asserts the door-ahead pose
+equals a direct `DP014` blit and the open-ahead pose does not (and stays the
+tiler), so the dispatch cannot silently regress.  `tests/port_dungeon_view_test.py`
+north floor raised to 0.98.  Verified on the D5/Temple scenario; other tilesets
+reuse slot 14 (shared vocabulary) and fall back to the tiler only if absent —
+still to be confirmed on a non-D5 tileset.
+
+Still open: (a) door-face for other tilesets (confirm slot 14 there); (b) the
+far-row/slot-0 tiler dispatch (~5% on open corridors); (c) other door codes
+(3/8) if any render as faces.  None block the shipped views.
+
+## Round 61 — slot-0 dispatch fixed (a back-wall tile was wiping the view)
+
+Investigated the "far-row / slot-0" residue with a fresh **genuine** DOSBox
+capture of a room pose: DNG05 **(16,3) facing N** — one step left of spawn, in
+the same (monster-free) start room — saved as `ref/oracle/dungeon_slot1_room.png`
+(verified monster-free: no index 10/`(85,255,85)` encounter pixels, and the right
+panel is empty).  The cell directly ahead, (16,2), is a near wall (tile 6,
+`code[1] == 6`), and the engine renders it as a lit wall on the right with an
+opening to the left.
+
+Rendering that pose exposed a real bug: the port scored **0.18**, drawing a
+symmetric checkered room full of green squiggles.  Cause: the per-cell dispatch
+maps the straight-ahead cell (`cell 0x35`, index 1) to **slot 0**, and slot 0's
+sprite is **`DP036` blitted at (10,11)** — a big *back-wall* tile that fills the
+whole 120x119 viewport.  `(10,11)` is exactly where the `DP001` base already
+sits, so drawing `DP036` there wipes the near view with a distant wall graphic.
+
+**Fix (`dungeon_view_pieces`)**: skip slot 0.  The base pass owns `(10,11)`; only
+the far-wall position of `DP036` makes sense, and no measured pose needs it drawn
+as a near piece.  Measured effect: the room pose **0.18 -> 0.65**, while
+spawn/E/N/W/(4,2) are **unchanged** (none draw slot 0).  Guarded by
+`tests/dungeon_test.cpp::slot-0 back-wall tile suppressed` and a new `room` row
+in `tests/port_dungeon_view_test.py` (floor 0.60; a regression guard, not a
+claim of a solved room view — the remaining 35% is the masked sub-pixel blitter,
+not yet captured).
+
+**Not shipped (measured but rejected):** swapping the left/right drawer for
+codes 7/8 lifts East 0.93->0.95 and West 0.86->0.92, but *hurts* the room pose
+(0.65->0.63), so it is **not** a universal correction.  The code 7/8 side-wall
+drawer selection is still open (needs clean side-wall oracles for both facings).
+
+**Capture-hygiene footnote:** two attempted room oracles — (16,4) N and (17,5) S
+— came back with a roaming-monster sprite in the viewport (the exact
+random-encounter trap from Round 59).  Discarded.  Only poses adjacent to spawn
+stayed monster-free; distant rooms need a game-time pause or repeat-capture
+byte-identity check before they can serve as oracles.
+
+## Round 62 — code 7/8 drawer is fixed (A/B), not side-dependent
+
+Round 61 recorded a *rejected* experiment: swapping the code-7/8 left/right
+drawer lifts East 0.93->0.95 and West 0.86->0.92 but drops the room pose
+0.65->0.63, so it was not shipped.  That asymmetry pointed at the real rule: the
+engine maps **code 7 -> drawer A and code 8 -> drawer B unconditionally**; it
+does **not** swap them with the L/R side flag.  The port had been swapping
+(`left = side_flag ? B : A`), which is why E/W (side flag set) were wrong while
+N/S were right.
+
+Fix: `dungeon_view_pieces` now uses `6/7 -> A`, `8/0xa -> B`, `0xc -> C` with no
+side-flag term.  Measured against every genuine oracle:
+
+| pose | before | after |
+|------|-------|-------|
+| spawn S | 0.988 | 0.988 |
+| East corridor | 0.928 | **0.947** |
+| North door face | 0.997 | 0.997 |
+| room (16,3) N | 0.654 | 0.654 |
+
+So the fixed mapping captures the East gain *without* the room-pose regression
+the global flip caused — it is the consistent rule.  (West, not committed as an
+oracle, follows the same E/W side regime and previously improved 0.86->0.92
+under the flip, i.e. the identical change for side_flag-set poses.)
+
+Guards: `tests/dungeon_test.cpp::test_view_pieces` now asserts 7->DP057 (A) and
+8->DP035 (B) for **both** side-flag values, plus a `dungeon_test` block asserting
+the piece list is independent of the side flag for a pose with both a 7 and an 8
+(DNG05 (18,3) facing W).  `port_dungeon_view_test.py` East floor raised 0.90->0.93.
+
+Note: the L/R side flag still drives `dungeon_view_codes`'s tile-3 obj-2/4 -> 7/8
+choice (`side_flag ? 8 : 7`), which is the march's job and is unchanged.
+
+### Round 62 addendum — non-D5 door-face is structurally covered
+The door-face dispatch (`dungeon_view_path(dir, dungeon, 14)` -> `DP014`) is not
+D5-specific: **every** view tileset ships `DP014` and `DP001` (D0 has 63 slots,
+D1/D2/D3/D5 share 51), so the sprite exists wherever a door pose occurs.  Smoke-
+rendered the non-Temple saves `dng02`/`dng11`/`dng43` (tilesets D2/D1/D3) via
+`--walk`; all compose a non-empty viewport (13836 / 13239 / 4804 px, 4-7 colours)
+without a missing-file fallback, i.e. the door-face and tiler paths run cleanly
+on non-D5 tilesets.  Per-tileset *pixel* confirmation still needs a fresh oracle
+capture (the roaming-monster trap makes distant captures unreliable), so it stays
+open as a capture task, not a code gap.

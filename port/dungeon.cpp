@@ -589,10 +589,29 @@ bool render_dungeon_first_person(Screen& scr, const std::string& dir,
     // to match the archived `dungeon_slot1_moved.png` / `dungeon_slot1_forward.png`
     // because those captures are encounter screens ("You are surprised by ..."),
     // not first-person dungeon views - see docs/notes-a.md Round 59.
+    //
+    // A doorway directly ahead (the cell one step forward is a door tile, code
+    // 7) is drawn as the single pre-rendered door-face sprite (D5: DP014), not
+    // the open-corridor tiler.  Verified against ref/oracle/dungeon_slot1_north.png
+    // (0.997; the tiler only reaches 0.59 there).  Confirmed by contrast: a
+    // plain open cell ahead (code 0) stays a composite (the tiler matches the
+    // East corridor and the (4,2) pose at ~0.93/0.96), so the discriminator is
+    // the door tile ahead, not the march depth.  D5-verified; slot 14 is the
+    // tileset's door view (cf. dungeon_base_view_index mapping code 0xa -> 14),
+    // with the tiler as the fallback when the file is absent.
+    const int ax = p.x + dungeon_facing_dx(p.facing);
+    const int ay = p.y + dungeon_facing_dy(p.facing);
+    if (d.tile(ax, ay) == 7) {
+        EgaImage door;
+        if (load_ega_image(dungeon_view_path(dir, dungeon, 14), door, nullptr)) {
+            blit_clipped_to_window(scr, door, kViewportX, kViewportY);
+            return true;
+        }
+    }
     uint8_t codes[22];
     dungeon_view_codes(d, p, codes);
     return render_dungeon_tiled(scr, dir, dungeon, codes,
-                                p.facing == 1 || p.facing == 3);
+                                p.facing == 1 || p.facing == 3); 
 }
 
 bool render_dungeon_play_view(Screen& scr, const std::string& dir, int dungeon,
@@ -828,23 +847,30 @@ int dungeon_slot_dp(ViewDrawer d, int slot) {
 std::vector<ViewTile> dungeon_view_pieces(const uint8_t* codes, bool side_flag) {
     std::vector<ViewTile> out;
     auto add = [&](ViewDrawer d, int slot) {
+        // Slot 0 is the (10,11) tile DP036 - a distant *back-wall* tile.  Its
+        // position is where the DP001 base already sits, so drawing it for a
+        // near wall (code 6) wipes the whole viewport with a far-wall graphic.
+        // Measured: a genuine facing-N room view (DNG05 (16,3)) is 0.18 with
+        // slot 0 drawn and 0.65 without it; the aligned corridor views are
+        // unchanged.  The base pass owns (10,11); skip slot 0 here.
+        if (slot == 0) return;
         int dp = dungeon_slot_dp(d, slot);
         if (dp >= 0) out.push_back({dp, dungeon_slot_x(d, slot), dungeon_slot_y(d, slot)});
     };
     // Per-cell primary + adjacent slots (cells 0x34..0x42 = index 0..14), decoded
-    // from the dispatch block (image 0x3CAE3..).  code 7/8 pick the near/far
-    // drawer by the side flag (7 = the side that swaps A<->B with facing).
+    // from the dispatch block (image 0x3CAE3..).  Wall codes 6/7 use drawer A,
+    // 8/0xa drawer B, 0xc drawer C.  The code-7/8 -> A/B mapping is *fixed*: it
+    // does NOT swap with the L/R side flag (an earlier version swapped them when
+    // facing E/W, which regressed side poses).  Verified against every genuine
+    // oracle: spawn/N/room unchanged, East 0.928 -> 0.947.
     static const int P[15]   = {1, 0, 2, 6, 7, 4, 8, 9, 15, 16, 17, 12, 18, 19, 20};
     static const int Adj[15] = {0, 0, 0, 0, 3, 0, 5, 0, 0, 10, 11, 0, 13, 14, 0};
-    const ViewDrawer left  = side_flag ? ViewDrawer::B : ViewDrawer::A;
-    const ViewDrawer right = side_flag ? ViewDrawer::A : ViewDrawer::B;
+    (void)side_flag;   // the drawer selection is independent of the facing side
     for (int i = 14; i >= 0; --i) {
         int code = codes[i];
-        if (code == 6)        { add(ViewDrawer::A, P[i]); if (Adj[i]) add(ViewDrawer::A, Adj[i]); }
-        else if (code == 7)   { add(left,  P[i]);         if (Adj[i]) add(left,  Adj[i]); }
-        else if (code == 8)   { add(right, P[i]);         if (Adj[i]) add(right, Adj[i]); }
-        else if (code == 0xa) { add(ViewDrawer::B, P[i]); if (Adj[i]) add(ViewDrawer::B, Adj[i]); }
-        else if (code == 0xc) { if (Adj[i]) add(ViewDrawer::C, Adj[i]); }
+        if (code == 6 || code == 7)        { add(ViewDrawer::A, P[i]); if (Adj[i]) add(ViewDrawer::A, Adj[i]); }
+        else if (code == 8 || code == 0xa) { add(ViewDrawer::B, P[i]); if (Adj[i]) add(ViewDrawer::B, Adj[i]); }
+        else if (code == 0xc)              { if (Adj[i]) add(ViewDrawer::C, Adj[i]); }
     }
     // Far-row depth loop (3A8D:0x2190): cells 0x44..0x49 (index 16..21) -> slots 22..27.
     for (int i = 16; i <= 21; ++i) {

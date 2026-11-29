@@ -26,13 +26,16 @@ reproducible byte-for-byte) of the D5/Temple save (slot 1) at DNG05 (17,3):
                                         with a doorway -> composite (tiler)
   * ref/oracle/dungeon_slot1_north.png  facing N (2 turns left), a door face
                                         one cell ahead -> single sprite DP014
+  * ref/oracle/dungeon_slot1_room.png   a patched pose DNG05 (16,3) facing N, a
+                                        room with a near wall ahead -> the
+                                        slot-0/back-wall regression guard
 
 Each check compares the *viewport window* only (the HUD panel is the engine's
-live state, which a save does not carry).  The spawn and east views are the
-tiler's strong cases; the north door face is still a known gap - the engine
-draws the single pre-rendered sprite DP014 (0.997 match) there, and selecting
-it needs the undecoded view-code pass (BLK-A005), so the tiler's floor is set
-below its measured value to catch regressions, not to claim a full match.
+live state, which a save does not carry).  All three are now strong matches:
+the spawn and East corridor are the tiler composite, and the North door face is
+the single pre-rendered sprite `EGA/D5/DP014` (a door tile, code 7, is drawn as
+the door-face sprite rather than the tiler).  The door-vs-composite dispatch is
+also unit-tested in tests/dungeon_test.cpp.
 
 Run via `make golden-port` (or directly).  Needs PIL + numpy and the oracle PNGs.
 """
@@ -49,6 +52,7 @@ SAVE = os.path.join(GAME, "GAMES", "GAME1")
 SPAWN_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1.png")
 EAST_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_east.png")
 NORTH_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_north.png")
+ROOM_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_room.png")
 
 # Viewport window (matches kViewportX/Y/W/H in port/dungeon.h).
 VX, VY, VW, VH = 10, 11, 120, 119
@@ -73,6 +77,26 @@ def tiled(shot):
 
 def load(path):
     return np.asarray(Image.open(path).convert("RGB")).astype(int)
+
+
+def _checksum(d, length):
+    acc, M = 1, 0xFFFFFFFF
+    for i in range(length):
+        c = d[i] if d[i] else 1
+        acc = (acc + c) & M if i % 2 == 0 else (acc ^ c)
+    return acc
+
+
+def patched_save(cell, facing, out):
+    """Copy the slot-1 save to `out` with the party moved to `cell`/`facing`."""
+    d = bytearray(open(SAVE, "rb").read())
+    d[0x9A0] = cell & 0xFF
+    d[0x9A6] = facing & 0xFF
+    sum32 = _checksum(d, 0x2E3A)
+    for i in range(4):
+        d[0x2E3A + i] = (sum32 >> (8 * i)) & 0xFF
+    open(out, "wb").write(d)
+    return out
 
 
 def window(img):
@@ -113,15 +137,28 @@ def main() -> int:
 
     # Facing E: an open corridor with a doorway - the tiler's composite case.
     walk("0x4b", "/tmp/port_dungeon_east.png")
-    check("east", match("/tmp/port_dungeon_east.png", EAST_ORACLE), 0.90,
+    check("east", match("/tmp/port_dungeon_east.png", EAST_ORACLE), 0.93,
           ", composite corridor")
 
-    # Facing N: a door face one cell ahead - the engine draws single sprite
-    # DP014 (0.997).  Known gap: the tiler draws a corridor here; floor only
-    # guards against regressions below the measured value.
+    # Facing N: a door face one cell ahead (tile 7) - the engine draws the
+    # single sprite DP014, which render_dungeon_first_person selects (0.997).
     walk("0x4b,0x4b", "/tmp/port_dungeon_north.png")
-    check("north", match("/tmp/port_dungeon_north.png", NORTH_ORACLE), 0.55,
-          ", door face - DP014 not yet selected (BLK-A005)")
+    check("north", match("/tmp/port_dungeon_north.png", NORTH_ORACLE), 0.98,
+          ", door face -> DP014")
+
+    # A room view (patched save at DNG05 (16,3), facing N; cell ahead is a near
+    # wall, code 6).  This is the pose that exposed the slot-0 bug: the back-wall
+    # tile DP036 @(10,11) used to be drawn over the whole viewport (0.18).  With
+    # slot 0 suppressed the composite is a partial match (0.65); the floor below
+    # is a regression guard, not a claim of a solved room view (BLK-A005).
+    if os.path.exists(ROOM_ORACLE):
+        rs = patched_save(3 * 36 + 16, 0, "/tmp/port_dungeon_room.sav")
+        cmd = [os.path.join(ROOT, "lof"), "--dir", GAME, "--headless", "--walk",
+               "--save", rs, "--shot", "/tmp/port_dungeon_room.png"]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        check("room", match("/tmp/port_dungeon_room.png", ROOM_ORACLE), 0.60,
+              ", room view (slot-0 suppressed)")
 
     return rc
 

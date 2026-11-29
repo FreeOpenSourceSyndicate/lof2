@@ -19,7 +19,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-A<nnn>`, numbered from
 | BLK-A002 | A (dungeons) | Maintainer | Medium | **Resolved** (2026-11-12) | — |
 | BLK-A003 | A (dungeons) | Agent A | Medium | **Resolved** (2026-11-08) | — |
 | BLK-A004 | A (dungeons) | Maintainer | Medium | Resolved | — |
-| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29 correction:** the `dungeon_slot1_moved.png` / `_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). The table-driven tiler now ships for dungeon tilesets via `render_dungeon_first_person` (spawn 0.99, East corridor 0.93); it supersedes the encounter-sprite depth model (was 0.11/0.04). Genuine oracles added: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. Remaining: the view-code pass that selects the single face sprite (`DP014` door, 0.997) and the far-row/slot-0 dispatch (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
+| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29:** the `dungeon_slot1_moved.png`/`_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). `render_dungeon_first_person` now ships: tiler composite for dungeon tilesets (spawn 0.99, East corridor 0.93) + **door-face dispatch** (door tile 7 ahead → single `DP014`, North 0.59→0.997), all derived from genuine DOSBox captures (Round 60). Genuine oracles: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. **Round 61:** slot-0 dispatch fixed — slot 0 is the `(10,11)` back-wall tile `DP036`; drawing it for a near wall wiped the viewport (room pose (16,3) N 0.18→0.65), now suppressed (base owns `(10,11)`), guarded by `dungeon_test.cpp` + a `room` row (`dungeon_slot1_room.png`, floor 0.60). Remaining: the masked sub-pixel blitter (the ~35% room-view residue; its per-row mask was never captured — needs `src/` emulator instrumentation, maintainer's lane). Non-D5 door-face is **structurally covered** (every tileset ships DP014/DP001; D2/D1/D3 saves render cleanly) — only per-tileset pixel confirmation needs a capture. **Round 62:** the code 7/8 drawer is **fixed** — 7→drawer A, 8→drawer B unconditionally (the port had swapped them on the E/W side flag); East 0.928→0.947, spawn/N/room unchanged. (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
 | BLK-A006 | A (dungeons) | Maintainer | High | **Resolved** (2026-11-08) | — |
 
 ---
@@ -1367,3 +1367,62 @@ longer used to grade a dungeon view.
 (`DP001`/`DP014`/...) so North reaches 0.997; (b) the far-row/slot-0 dispatch
 for the last ~5% on open corridors.  Both want the record-3 image-selection
 decode or DOSBox-X's live debugger.  Target now pinned correctly.
+
+### BLK-A005 — door-face dispatch (2026-11-29): the discriminator is the tile ahead, not the march depth
+
+Derived (not guessed) by capturing genuine poses (fast snaps, byte-reproducible;
+see the capture-hygiene note) and reading off the engine's view per pose:
+
+| pose | tile ahead | depth | engine view | tiler | best single |
+|------|-----------|-------|-------------|-------|-------------|
+| spawn S        | 3 wall   | 1 | tiler/DP001+pieces | 0.97 | DP001 0.94 |
+| facing E       | 0 floor  | 4 | composite corridor | 0.93 | DP001 0.71 |
+| facing W       | 0 floor  | 3 | composite corridor | 0.86 | DP001 0.58 |
+| (4,2) facing S | 0 floor  | 2 | composite corridor | 0.96 | DP001 0.62 |
+| facing N       | 7 door   | 2 | **single DP014**   | 0.59 | **DP014 0.997** |
+
+North and (4,2) are both depth 2 but render differently (door face vs corridor),
+so a "depth 2 -> single sprite" rule is wrong; the discriminator is the **door
+tile (7) immediately ahead**.  Implemented in `render_dungeon_first_person`: door
+ahead -> blit `dungeon_view_path(dir,dungeon,14)` (D5 -> DP014), else the tiler.
+Slot 14 is the door view, consistent with the already-tested
+`dungeon_base_view_index` mapping `0xa -> 14`.  North 0.59 -> 0.997; other poses
+unchanged.  Unit guard: `tests/dungeon_test.cpp` (door-ahead == DP014 blit;
+open-ahead != DP014).  Remaining: confirm slot 14 on a non-D5 tileset; other door
+codes (3/8); far-row/slot-0 tiler dispatch.
+
+### BLK-A005 — slot-0 back-wall tile suppression (Round 61)
+A genuine room capture, DNG05 **(16,3) facing N** (`ref/oracle/dungeon_slot1_room.png`,
+the cell straight ahead (16,2) is a near wall, tile 6), scored **0.18** in the
+port.  Root cause: the 15-cell dispatch maps the straight-ahead cell (`0x35`,
+index 1) to **slot 0**, whose sprite is **`DP036` at (10,11)** — a full-viewport
+*back-wall* tile.  `(10,11)` is where the `DP001` base is already drawn, so
+`DP036` overwrote the near view with a distant wall.  Fix: `dungeon_view_pieces`
+now skips slot 0 (the base pass owns `(10,11)`).  Effect: the room pose
+**0.18 -> 0.65**, the four aligned corridor/door poses unchanged.  Guards:
+`dungeon_test.cpp` asserts slot 0 (`DP036` @(10,11)) is absent for the
+code-6-ahead pose; `port_dungeon_view_test.py` adds a `room` row (floor 0.60).
+
+Not shipped (measured, rejected): swapping the code 7/8 left/right drawer lifts
+East 0.93->0.95 and West 0.86->0.92 but *drops* the room pose 0.65->0.63, so the
+side-wall drawer selection is not a simple global flip.
+
+Still open (BLK-A005): the ~35% room-view residue is the **masked sub-pixel
+AND-OR blitter** (its per-row mask pointer — `cs:[0x37a]`/bp — was never captured
+from the emulator; see the earlier "masked AND-OR" entry); the code 7/8 side-wall
+drawer rule for both facings (needs clean side-wall oracles — adjacent-to-spawn
+poses only, since distant rooms spawn roaming monsters); door-face on a non-D5
+tileset.
+
+### BLK-A005 — code 7/8 drawer is fixed A/B (Round 62)
+The wall-code drawer selection is **not** side-flag dependent: code **7 ->
+drawer A**, code **8 -> drawer B**, always (6/7 -> A, 8/0xa -> B, 0xc -> C).  The
+port had been swapping 7/8 on the E/W side flag (`left = side_flag ? B : A`),
+which made the E/W corridor views wrong while N/S were right.  Fix in
+`dungeon_view_pieces`: drop the side-flag term.  Measured: East 0.928 -> 0.947,
+spawn/N/room unchanged (0.988 / 0.997 / 0.654).  This is the *consistent* rule -
+the earlier global flip captured the East gain but dropped the room pose to 0.63.
+Guards: `test_view_pieces` asserts 7->DP057 / 8->DP035 for both side-flag values;
+a new block asserts the piece list is side-flag-independent for a pose with both
+codes (DNG05 (18,3) W).  Still open: masked sub-pixel blitter (room residue),
+door-face on a non-D5 tileset.
