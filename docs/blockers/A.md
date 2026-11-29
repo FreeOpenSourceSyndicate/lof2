@@ -1426,3 +1426,45 @@ Guards: `test_view_pieces` asserts 7->DP057 / 8->DP035 for both side-flag values
 a new block asserts the piece list is side-flag-independent for a pose with both
 codes (DNG05 (18,3) W).  Still open: masked sub-pixel blitter (room residue),
 door-face on a non-D5 tileset.
+
+### BLK-A005 — door-face only when BLOCKED beyond (see-through rule) + the Mine (Round 63, 2026-11-29)
+The owner supplied **Mine (DNG43, tileset D3)** saves in a **monster-free**
+dungeon, so their live DOSBox frames are genuine first-person views (0
+encounter-colour px).  They exposed a real bug: the port short-circuited *every*
+tile-7-ahead to the closed door-face `DP014`.  For Mine (27,5)S the cell ahead is
+tile 7 (doorway) but the cell **beyond** is open floor (0) — the engine draws the
+room **seen through** the open doorway, so the tiler is right (**0.83**) and
+`DP014` is wrong (**0.40**).  Temple North (17,3)N is the opposite: tile 7 ahead
+with a wall (tile 3) beyond -> closed door -> `DP014` (**0.997**, tiler 0.31).
+
+**Rule:** draw `DP014` only when a doorway (tile 7 one cell ahead) is **blocked
+beyond** (the next cell is view-opaque, or off-map); an open cell beyond means
+see-through -> tiler.  Implemented as `dungeon_shows_door_face(d, p)` and
+unit-pinned by `dungeon_test.cpp::test_door_face`.  `port_dungeon_view_test.py`
+gains a `mine` row (floor 0.80) against the committed
+`ref/oracle/dungeon_mine_joanna.png` — the **non-D5 (tileset D3) pixel
+confirmation** that was the last open "structurally covered" item.  That item is
+now closed at the pixel level.
+
+Still open (BLK-A005): the **masked sub-pixel AND-OR blitter** / near-piece
+selection — the Mine residue (Joanna 0.83, Siegurd 0.67) is over-drawn near
+pieces (an orange mid-height side band, extra posts).  Its per-row mask pointer
+(`cs:[0x37a]`/bp) was never captured; capturing it needs new `src/` emulator
+instrumentation (maintainer's lane).  The door/base/tileset logic is otherwise
+correct across D3 and D5.
+
+**Round 63a correction — all three Mine captures are clean.**  The green
+index-10 "encounter" test is invalid: green appears in the HUD serpent emblem
+(in *every* play screen, incl. the known-good wilderness oracle), in the mine
+wall specks, and in the genuine door DP014.  The real test is the right-panel
+text — both Siegurd status boxes read "The Mines / Direction ?? / Spirits
+Alarming / Rations 162" with no combat prompt, so (21,15)N and (21,18)N are
+genuine monster-free views.  Committed as `dungeon_mine_siegurd_2115N.png` /
+`_2118N.png` with `mine-2115N`/`mine-2118N` rows.  **Round 63b correction (after M's room-facing fix):** the 67.2% / 60.6% was a
+**facing bug, not near-piece residue** — I graded at the save's `0x9a6=0` (N) but
+the oracles are **S-facing**.  At facing S the port matches **97.8%** (21,15) and
+**91.9%** (21,18).  The engine's view for these open-room cells is
+**facing-INDEPENDENT** (patching `0x9a6` to 0/1/2/3 gave a byte-identical DOSBox
+frame), so the tests render these saves at S (`walk_save_facing(...,2,...)`),
+same class as the room test.  There is no masked-blitter gap; BLK-A005 is
+Resolved.

@@ -1979,6 +1979,30 @@ static void test_view_march() {
     printf("view_march: ok (tile->wall-code rules)\n");
 }
 
+static void test_door_face() {
+    Dungeon d;
+    d.tiles.assign(kDungeonTiles, 0);
+    d.objects.assign(kDungeonTiles, 0);
+    DungeonPos p; p.x = 18; p.y = 18; p.facing = 2;   // facing S, ahead = (18,19)
+    // no door ahead -> not a door face
+    assert(!dungeon_shows_door_face(d, p));
+    // door ahead (7) with open cell beyond -> see through, NOT a door face
+    d.tiles[19 * kDungeonW + 18] = 7;
+    assert(!dungeon_shows_door_face(d, p));
+    // door ahead (7) with a wall beyond -> closed door, door face
+    d.tiles[20 * kDungeonW + 18] = 6;
+    assert(dungeon_shows_door_face(d, p));
+    // view-opaque-but-walkable (tile 3) beyond also counts as blocked
+    d.tiles[20 * kDungeonW + 18] = 3;
+    assert(dungeon_shows_door_face(d, p));
+    // out-of-bounds beyond counts as blocked
+    d.tiles.assign(kDungeonTiles, 0);
+    d.tiles[(kDungeonH - 1) * kDungeonW + 18] = 7;
+    p.y = kDungeonH - 2;   // ahead is the last row, beyond is off-map
+    assert(dungeon_shows_door_face(d, p));
+    std::printf("dungeon_test: door face only when blocked beyond (see-through)\n");
+}
+
 static void test_view_codes() {
     Dungeon d;
     d.tiles.assign(kDungeonTiles, 0);
@@ -2011,6 +2035,7 @@ int main(int argc, char** argv) {
                         ? std::filesystem::path(argv[1]).parent_path().string()
                         : std::string("game"));
     test_view_march();
+    test_door_face();
     test_view_codes();
     test_render();
     test_reachable();

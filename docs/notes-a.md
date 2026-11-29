@@ -4024,3 +4024,111 @@ without a missing-file fallback, i.e. the door-face and tiler paths run cleanly
 on non-D5 tilesets.  Per-tileset *pixel* confirmation still needs a fresh oracle
 capture (the roaming-monster trap makes distant captures unreliable), so it stays
 open as a capture task, not a code gap.
+
+## Round 63 (2026-11-29, work/dungeon-view) — BLK-A005: door-face only when BLOCKED beyond (see-through rule); the Mine poses
+
+The owner pointed at the two/three **Mine (DNG43, tileset D3)** saves, which are
+in a **monster-free** dungeon — so their live DOSBox frames are genuine
+first-person views, not the random-encounter screens that poisoned the old
+`dungeon_slot1_moved/_forward` captures.  Captured fresh, monster-free oracles
+(0 encounter-colour pixels) for three poses and compared against the port.
+
+**The bug the Mine exposed.**  `render_dungeon_first_person` short-circuited
+*every* tile-7-ahead to the single door-face sprite `DP014`.  For the Mine
+Joanna pose (27,5) facing S the cell ahead is tile 7 (doorway) but the cell
+*beyond* it (27,7) is **open floor (0)**, so the real engine draws the room seen
+**through** the open doorway, not a closed door.  The port drew `DP014` (a red
+timber frame with a black opening) -> viewport **0.40**.  Rendering the tiler
+instead gave **0.83**.  The Temple North pose that the old rule was pinned on is
+the opposite case: tile 7 ahead with a wall (tile 3) *beyond* -> closed door ->
+`DP014` is right there (**0.997**, tiler only 0.31).
+
+**Rule (measured, both maps).**  A doorway (tile 7 one cell ahead) is drawn as
+the closed door-face `DP014` **only when the cell beyond is view-opaque (or
+off-map)**; if the cell beyond is open you see through and the tiler renders the
+room.  Extracted as `dungeon_shows_door_face(d, p)` (port/dungeon.{h,cpp}) and
+unit-pinned by `tests/dungeon_test.cpp::test_door_face` (no door / open beyond ->
+false; wall or view-opaque tile 3 or OOB beyond -> true).
+
+Scores (viewport window, vs the fresh monster-free DOSBox oracles):
+| pose | before | after |
+|------|--------|-------|
+| Mine Joanna (27,5)S | 0.40 | **0.83** |
+| Mine Siegurd (21,15)N | 0.67 | 0.67 (not a door-ahead pose) |
+| Temple North (unchanged) | 0.997 | 0.997 |
+
+Residue on the Mine poses is **over-drawn near pieces** — the port draws a
+prominent orange mid-height side band / extra posts the oracle omits — i.e. the
+same near-piece/masked-sub-pixel-blitter gap tracked for the room view
+(BLK-A005 open item).  The scene structure (arches, ladder, floor, ceiling) now
+matches; the residual is piece selection, not the base or the door rule.
+
+`tests/port_dungeon_view_test.py` gains a **`mine`** row (DNG43 Joanna, floor
+0.80) using the committed oracle `ref/oracle/dungeon_mine_joanna.png` — this is
+the **non-D5 (tileset D3) pixel confirmation** the earlier blocker item wanted.
+The Siegurd (21,18)N capture was discarded: it had 61 encounter-colour pixels
+(roaming monsters still reached it before the shot), proving the mine is *mostly*
+but not *perfectly* monster-free — capture quickly after load.
+
+### Round 63a (correction) — the green-pixel "encounter" test was WRONG; both Siegurd Mine captures are clean
+
+Round 63 discarded the Siegurd (21,18)N Mine capture as "61 encounter-colour
+pixels — monsters reached it". **That was a mistake.** The green index-10
+`(85,255,85)` pixel count is **not** a monster indicator:
+
+- the play HUD carries a **green serpent emblem** in *every* screen (it is in
+  the known-good wilderness oracle `ref/oracle/play.png`, and in the "clean"
+  Mine Joanna capture too — 373 bright-green px in the wilderness *viewport*
+  from trees);
+- the Mine **wall art itself** has small green specks (the 61 px are scattered
+  on the stone wall, not a sprite);
+- a genuine door `EGA/D5/DP014` uses index 10 as well (already noted in the
+  Round 59 addendum: "the palette is only a hint").
+
+The correct test is the **right-panel text**, as the Round 59 addendum says.
+OCR/read of the Siegurd (21,18)N status box: **"The Mines / Direction ?? /
+Time of day ?? / Spirits Alarming / Rations 162"** — no "You are surprised by"
+/ "What will you do?" combat prompt, and the viewport is a clean timbered room
+(red/brown beams, grey stone, black doorway).  Same for (21,15)N.  So **all
+three Mine captures (Joanna + two Siegurd) are genuine, monster-free dungeon
+views** — exactly as the owner reported ("let it run a long time without any
+encounter").  The mine's red/brown wall palette is *not* an encounter signal.
+
+Both Siegurd oracles are now committed (`ref/oracle/dungeon_mine_siegurd_2115N.png`,
+`..._2118N.png`) with `mine-2115N` / `mine-2118N` test rows.  They are **partial**
+matches (67.2% / 60.6%): the residue is **misplaced near pieces** — for the
+N-facing poses the port draws the near doorway on the *opposite* side and an
+extra vertical post the oracle omits.  That is the masked-blitter / near-piece
+dispatch (still open, BLK-A005), not a door or base error.  Floors record the
+current state so the blitter work is measured; they do not bless the view.
+
+### Round 63b (correction, after M's room-facing fix) — the Siegurd "near-piece residue" was also a FACING bug
+
+M's `ba5c270` showed the room 0.65 was a **test-facing bug** (the oracle is
+S-facing, the test patched N; correct facing -> 0.977).  The same thing was wrong
+with my two Siegurd Mine poses: I graded them at the save's `0x9a6=0` (N), but
+the oracles are **S-facing**:
+
+- with facing **S** the port matches: Siegurd (21,15)N -> **0.978**, (21,18)N ->
+  **0.919** (Joanna (27,5) was already S, 0.83 - its residue is the real
+  see-through-doorway tiler case).
+- The "misplaced near pieces / near doorway on the opposite side" I called out in
+  Round 63a was just the port rendering the **wrong facing** - not a near-piece
+  bug and not a masked blitter.
+
+**The engine's view here is facing-INDEPENDENT.**  Patching the Siegurd save's
+`0x9a6` to 0, 1, 2 and 3 and capturing each in DOSBox gave a **byte-identical
+frame** (all pairs 1.0000) - the engine ignores `0x9a6` for these open-room cells
+(they are drawn from a facing-independent room sprite).  The port's tiler
+reproduces that frame at facing S, so the tests render these saves at S
+(`walk_save_facing(..., 2, ...)`), exactly as the room test now patches S.
+
+Caveat for the record: `0x9a6` *is* honoured in the wilderness (GAME2 `0x9a6=0`
+-> "Facing North", the play oracle).  So `0x9a6` is the facing, but for these
+dungeon cells the engine's chosen view does not vary with it - the port reading
+`0x9a6=0` and rendering N is therefore *not wrong* in general, it just does not
+match a facing-independent room sprite.  Rendering these poses at S is the
+correct like-for-like comparison.  (Open question, not blocking: which dungeon
+cells use a facing-independent room sprite vs the facing-dependent tiler - the
+tiler matches at S for these three cells, so it is reproducing the room sprite's
+image.)
