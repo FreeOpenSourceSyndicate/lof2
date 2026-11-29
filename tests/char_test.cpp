@@ -1331,6 +1331,16 @@ static void test_recruit_join() {
 }
 
 
+static void test_is_nsc() {
+    // NSC = profession byte +0x1b == 12 (the recruit-init constant).  A ROST edit
+    // that resets it to 0 (GAME5) makes the member a normal character again.
+    SaveChar c{};
+    c.raw[0x1b] = 12; assert(is_nsc(c));
+    c.raw[0x1b] = 0;  assert(!is_nsc(c));
+    c.raw[0x1b] = 5;  assert(!is_nsc(c));
+    printf("char_test: is_nsc ok (+0x1b==12)\n");
+}
+
 static void test_world_tick() {
     // world_tick: clock phase +1 wrap >7->0 (0x25C01), timer +0x57=4, MP regen
     // max(1,MPmax>>3) clamped, HP unchanged (docs/notes-clock.md).
@@ -2210,6 +2220,7 @@ int main(int argc, char** argv) {
     test_world_tick();
     test_combine_item();
     test_recruit_join();
+    test_is_nsc();
     test_rest_effect();
     test_temple_heal();
     test_temple_revive();

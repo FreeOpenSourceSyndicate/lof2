@@ -1222,6 +1222,14 @@ constexpr int kItemAmulet = 120;
 // 0x6b3d..0x6b6b is shop bookkeeping and is not reproduced here.)
 int give_item(SaveChar& c, int item_index);
 
+// An NSC (recruited special) is a member whose profession byte +0x1b == 12 -- the
+// constant the recruit init (0x1D99A) writes regardless of SNSC class.  The engine
+// tests `cmp [rec+0x1b],0xc` to (a) skip the sheet value -> `??` (0x190FF),
+// (b) take the separate combat/decision path (0x195CF), and (c) eligibility
+// (0x264BD).  A ROST edit that resets +0x1b to 0 makes the member a normal
+// character again (numeric sheet, can equip).
+bool is_nsc(const SaveChar& c);
+
 struct CombatRng;
 
 // The full recruit init (image 0x1D99A): create a visible NSC in the first empty

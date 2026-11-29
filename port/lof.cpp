@@ -141,11 +141,11 @@ static bool draw_party_grid(Screen& s, const std::string& dir,
         if (c.present == 0 || c.name.empty()) continue;
         int x = kColX[slot % 3], y = kRowY[slot / 3];
         small.draw_small(s, x, y, c.name, 15);
-        if (c.profession < profs.size()) {
+        if (!is_nsc(c) && c.profession < profs.size()) {
             small.draw_small(s, x, y + 6, profs[c.profession], 0);
         } else {
-            // The engine's profession table has 12 entries; an index past the
-            // end prints two '?' glyphs (band 1 cell 36).
+            // An NSC (profession +0x1b == 12) or an index past the 12-entry
+            // table prints two '?' glyphs (band 1 cell 36).
             small.draw_small_cell(s, x,     y + 6, 1, 36, 0);
             small.draw_small_cell(s, x + 5, y + 6, 1, 36, 0);
         }

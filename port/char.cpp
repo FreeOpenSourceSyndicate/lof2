@@ -324,6 +324,8 @@ int give_item(SaveChar& c, int item_index) {
     return slot;
 }
 
+bool is_nsc(const SaveChar& c) { return c.raw[0x1b] == 12; }
+
 bool recruit_join(SaveGame& g, const SnsRecord& rec, CombatRng* rng) {
     CombatRng local;
     CombatRng& R = rng ? *rng : local;
