@@ -303,10 +303,20 @@ stats, no `present`.  The join path `0x20EF6` also sets nothing before the displ
 refresh (`lcall 0x2a7d:0x449a`).  The segment globals `0xb036` (copy) and `0xb0d2`
 (display) have **no `mov [addr],ax` setter** anywhere in the image (`a3/89 06/c7 06`
 scan = 0 hits), so they are loader/data-initialised, and the alias + *where* a
-recruit's `present`/HP are set is still undecoded.  **Conclusion: the recruit join
-is blocked on the party/ROST structure setup** — a faithful port would reproduce a
-`present`=0 name-only slot (invisible), and making it functional needs the stats
-decode.  Left blocked; not guessed.
+recruit's `present`/HP are set is still undecoded.  **Corrected 2026-11-29 from owner saves (GAME1/4/5):** the join is NOT
+name-only/invisible.  A recruit is a **visible NSC** (`present`=1) whose
+per-character stat block is **all zero** (Str/Con/Dex/Int/Wis `+0x44..+0x48`,
+`+0x60`, level `+0x17`, `+0x11`, `+0x76`/`+0x77`, `+0x7a`) — the sheet renders
+those as `??` — and it fights as its SNSC class (high damage) and cannot equip.
+The join path itself (`0x20EF6` + continuation) only does the name copy
+(`0x1D99A`, `present`=0 at that instant), prints the messages, sets `[0x9ac9]`=1,
+clears the cell event and shows the accept speech; a **later finalize step** sets
+`present`=1 and the NSC class fields (`+0x18`=1, `+0x1b`=12, `+0x1e`=90,
+`+0x64`=36) — that finalize is **undecoded**.  GAME5's Siegurd is a ROST-edit
+corruption: it kept the all-zero stat block (still an NSC) but its skill fields
+(`+0x25..`) were filled to 100 → the sheet shows `00` (100 wrapped) instead of
+`??`.  Next: decode the finalize step, the `??` sheet render, and the
+class-based combat / no-equip rule.
 
 ### G-016 — the `SpecType` labels come from record text, not from code
 
