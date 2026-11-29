@@ -1492,7 +1492,7 @@ static std::vector<Combatant> build_party_combatants(const SaveGame& sg,
         k.hp = r[0x22] | (r[0x23] << 8);
         k.max_hp = r[0x20] | (r[0x21] << 8);
         k.action = r[0x0f];
-        k.target = r[0x0e];
+        k.target = chosen_target(c);   // +0x0d (PR #162: +0x0e is now the spell index, not the target)
         auto slots = spell_slots(c);
         k.spell = slots.empty() ? 0 : slots[0].index;
         k.exp = (uint32_t)r[0x6c] | ((uint32_t)r[0x6d] << 8) |
