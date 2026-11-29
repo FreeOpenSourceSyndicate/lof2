@@ -3880,3 +3880,20 @@ sprite `DP001`/`DP014`/... (north 0.59 -> 0.997); (b) the far-row/slot-0
 dispatch for the last 4.7% on open corridors. Both need the record-3 image
 selection decode or DOSBox-X's live debugger, as previously noted — but the
 target is now pinned correctly.
+
+### Round 59 addendum — capture hygiene (random encounters)
+
+Why the oracles were wrong, so it does not recur: dungeons have roaming
+monsters that attack after enough time, and the encounter screen reuses the same
+HUD chrome with the monster sprite in the viewport and a combat prompt in the
+right panel.  A slow/long capture therefore silently records a combat screen,
+not the dungeon view.  Rules for every future oracle capture: **snap immediately**
+after the view changes (small `--post`/key gaps); **capture twice and require the
+viewport window byte-identical** (a random encounter is non-deterministic, so
+byte-identical across two runs proves it is clean); and **visually confirm the
+right panel has no combat prompt**.  A little light green (index 10) is fine —
+`EGA/D5/DP014` (a genuine door) uses it — so the palette is only a hint.  Full
+write-up: `ref/oracle/README.md` "⚠ Random encounters silently replace a dungeon
+view".  None of the three committed oracles (`dungeon_slot1.png`, `_east.png`,
+`_north.png`) is contaminated: all three reproduce byte-for-byte across two
+independent sessions.
