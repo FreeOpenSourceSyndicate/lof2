@@ -146,19 +146,21 @@ def main() -> int:
     check("north", match("/tmp/port_dungeon_north.png", NORTH_ORACLE), 0.98,
           ", door face -> DP014")
 
-    # A room view (patched save at DNG05 (16,3), facing N; cell ahead is a near
-    # wall, code 6).  This is the pose that exposed the slot-0 bug: the back-wall
-    # tile DP036 @(10,11) used to be drawn over the whole viewport (0.18).  With
-    # slot 0 suppressed the composite is a partial match (0.65); the floor below
-    # is a regression guard, not a claim of a solved room view (BLK-A005).
+    # A corridor/room view (patched save at DNG05 (16,3)).  The oracle's pose is
+    # facing S (facing 2): the map is open to the south ((16,4)=3,(16,5)=0) and a
+    # wall to the north ((16,2)=6), and the oracle is an open corridor, so S is
+    # the pose.  An earlier version patched facing N (0) against this S-facing
+    # oracle and read 0.65; with the correct facing it is 0.977 (the earlier
+    # "unsolved room" was a test-facing bug, not a renderer gap).  Slot-0 back-wall
+    # suppression is still required (without it this pose was 0.18).
     if os.path.exists(ROOM_ORACLE):
-        rs = patched_save(3 * 36 + 16, 0, "/tmp/port_dungeon_room.sav")
+        rs = patched_save(3 * 36 + 16, 2, "/tmp/port_dungeon_room.sav")
         cmd = [os.path.join(ROOT, "lof"), "--dir", GAME, "--headless", "--walk",
                "--save", rs, "--shot", "/tmp/port_dungeon_room.png"]
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL)
-        check("room", match("/tmp/port_dungeon_room.png", ROOM_ORACLE), 0.60,
-              ", room view (slot-0 suppressed)")
+        check("room", match("/tmp/port_dungeon_room.png", ROOM_ORACLE), 0.95,
+              ", corridor/room (facing S, slot-0 suppressed)")
 
     return rc
 
