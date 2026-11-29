@@ -4013,3 +4013,14 @@ the piece list is independent of the side flag for a pose with both a 7 and an 8
 
 Note: the L/R side flag still drives `dungeon_view_codes`'s tile-3 obj-2/4 -> 7/8
 choice (`side_flag ? 8 : 7`), which is the march's job and is unchanged.
+
+### Round 62 addendum — non-D5 door-face is structurally covered
+The door-face dispatch (`dungeon_view_path(dir, dungeon, 14)` -> `DP014`) is not
+D5-specific: **every** view tileset ships `DP014` and `DP001` (D0 has 63 slots,
+D1/D2/D3/D5 share 51), so the sprite exists wherever a door pose occurs.  Smoke-
+rendered the non-Temple saves `dng02`/`dng11`/`dng43` (tilesets D2/D1/D3) via
+`--walk`; all compose a non-empty viewport (13836 / 13239 / 4804 px, 4-7 colours)
+without a missing-file fallback, i.e. the door-face and tiler paths run cleanly
+on non-D5 tilesets.  Per-tileset *pixel* confirmation still needs a fresh oracle
+capture (the roaming-monster trap makes distant captures unreliable), so it stays
+open as a capture task, not a code gap.
