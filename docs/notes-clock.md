@@ -146,3 +146,23 @@ unchanged, build_save persists the clock) and `check_time_tick` in
 +0x57=4).  The OPEN knobs from §3/§4 (the `0x13` arg and the per-step/per-rest
 tick count) are NOT wired — `--time-tick` takes an explicit count; the map/rest
 call frequency still needs the `LOF_WATCH`/`LOF_SEGDUMP` capture in §4.
+
+## Update 2026-11-26 — per-step frequency investigated (inconclusive) + encounter spawn
+
+* **Clock is NOT per-step (evidence, not proof).** A wilderness (DNG00) load +
+  one forward step run, with `LOF_TRACE_IP=35D01:35D07` over the whole run
+  (linear `0x35D01` = the confirmed `add es:[0x3b0c],1`), produced **0**
+  clock-advance hits.  This is consistent with the AGENTS note that the internal
+  clock "advances on its own" (timer-driven, not movement-driven).  Caveat: the
+  capture could not confirm the step actually executed (the DNG00 frame does not
+  match `ref/oracle/play.png`, which is DNG10), so treat as *suggestive*; a
+  definitive per-step/per-rest count still needs a confirmed before/after capture
+  (read `es:[0x3b0c]` where `es=[0xb072]` before and after a verified step).
+* **Encounter spawn producer not yet located.** The `mov al, es:[bx+0x259]` at
+  image `0x1D383` and `0x1D428` are *reads* inside a 3-slot monster-clearing
+  loop (stride `0x48` over the `[0xb038]` instance table), **not** the producer
+  that sets `es:[bx+0x259]`.  The RNG-seeded spawn (which monster, when) is the
+  remaining P-4 work; it is the "hard; think twice" part and its *pacing* is
+  external-only (OT-006).  Seed a deterministic port version via `LOF_TICK`
+  once the producer (the write to `es:[0x259]`) and the NSC0n selection roll are
+  decoded.
