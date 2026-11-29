@@ -339,8 +339,18 @@ separate NSC path) instead of the normal spell/action selection at `0x195d9`; (c
 **`0x264BD`** eligibility (`[+0x6a]==0 || +0x1b==12`).  So the **same flag**
 (`+0x1b==12`) drives both the `??` sheet *and* the combat path — exactly as the
 owner suspected.  Owner GAME5 (corrupted, `+0x1b`=0) is therefore a normal member
-again (numeric sheet, can equip).  Remaining to implement in the port: the sheet's
-`??` branch and the combat NSC path, both keyed on `+0x1b==12`.
+again (numeric sheet, can equip).  **DONE 2026-11-29:** the sheet `??` branch (Rnk/
+Magic/Con/Dex/Experience/Wis + the `a non-player-character.` line) and the combat
+NSC path are wired.  The combat path is the `0x14740` weapon branch (`+0x16 != 0xff`):
+it uses the **first inventory slot's item** (inventory base `+0x82`) as the weapon —
+for Siegurd that is item 14 **"Bardiche", damage 10** — so the NSC hits for
+`rand(item.damage)+1` (1..10) instead of the bare-hand 1 the hand-slot scan finds on
+an empty inventory.  The −15 penalty (0x1480A) and the rest of the formula are
+identical to the normal 0x14D80 melee, so `melee_round` already handles it; only the
+weapon *source* differs.  Wired in `build_party_combatants` (`+0x16 != 0xff ->
+weapon_damage = item[+0x82].damage`), pinned by `combat_test::test_nsc_weapon`.
+Still open: the **no-equip** rule (the port has no standalone equip/unequip toggle
+yet — only `use_item_effect`), and the post-recruit HP recompute (GAME4 HP=72).
 
 ### G-016 — the `SpecType` labels come from record text, not from code
 

@@ -439,9 +439,30 @@ static void test_trap_damage() {
     check(get_hp(a.chars[0]) == get_hp(b.chars[0]), "trap damage reproducible");
 }
 
+// NSC (0x14740 path): the first inventory slot's item is the weapon (item 14
+// 'Bardiche', damage 10 for Siegurd), so the NSC hits for rand(10)+1 rather than
+// the bare-hand 1.  build_party_combatants feeds MeleeInputs::weapon_damage = item[+0x82].damage.
+static void test_nsc_weapon() {
+    int wd = items()[14].damage;
+    fprintf(stderr, "  [nsc] item14 name='%s' damage=%d\n",
+            items()[14].name.c_str(), wd);
+    check(wd > 0, "NSC slot-0 weapon (item 14) is a weapon");
+    MeleeInputs in;
+    in.hit_score = 200;   // always hits
+    in.speed56 = 1;       // one attack
+    in.divisor55 = 1;
+    in.weapon_damage = wd;  // the NSC's slot-0 weapon
+    CombatRng rng;
+    rng.seed = 1;
+    MeleeResult r = melee_round(rng, in);
+    check(r.attacks == 1, "nsc one attack");
+    check(r.damage >= 1 && r.damage <= wd, "nsc damage within the weapon die");
+}
+
 int main() {
     test_rng();
     test_single_attack();
+    test_nsc_weapon();
     test_strength_bonus();
     test_skill_bonus();
     test_attack_count();

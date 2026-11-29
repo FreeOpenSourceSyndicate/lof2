@@ -1528,6 +1528,16 @@ static std::vector<Combatant> build_party_combatants(const SaveGame& sg,
             k.melee.weapon_damage_slot[h] = w.damage[h];
             k.melee.weapon_f0[h] = w.f0[h];
         }
+        // NSC (+0x16 != 0xff): the 0x14740 weapon path uses the FIRST inventory
+        // slot's item (inventory base +0x82) as the weapon, not the hand-slot
+        // scan.  The recruit's class weapon lands in slot 0 (Siegurd -> item 14
+        // 'Bardiche', damage 10), so the NSC hits for rand(item.damage)+1 rather
+        // than the bare hands the hand-slot scan would find on an empty inventory.
+        if (r[0x16] != 0xff) {
+            int it = r[0x82];
+            if (it > 0 && it < (int)items().size())
+                k.melee.weapon_damage = items()[it].damage;
+        }
         k.melee.speed56 = r[0x56];
         k.melee.attacks5d = r[0x5d];
         k.melee.divisor55 = r[0x55] ? r[0x55] : 1;
