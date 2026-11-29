@@ -1293,6 +1293,31 @@ static void test_combine_item() {
     assert(d.raw[kCharInv82 + e*4] == 94);
 }
 
+
+static void test_recruit_join() {
+    // 0x1D99A: fill the first empty (present==0) slot with a name-only,
+    // present=0 record (memset the slot, copy the SNSC class name <=10 bytes).
+    SaveGame g;
+    g.chars.resize(kSaveCharCount);
+    assert(recruit_join(g, "Dragon"));
+    assert(g.chars[0].present == 0);      // stays invisible (the engine's minimal join)
+    assert(g.chars[0].name == "Dragon");
+    assert(g.chars[0].raw[1] == 'D');     // name copied into slot[1..]
+    assert(g.chars[0].raw[0] == 0);       // present byte zeroed
+    // The next recruit re-uses the same present==0 slot (first empty).
+    assert(recruit_join(g, "Eljot"));
+    assert(g.chars[0].name == "Eljot");
+    // Full party (every slot present) -> false.
+    for (auto& c : g.chars) c.present = 1;
+    assert(!recruit_join(g, "Xyz"));
+    // Name is truncated to 10 bytes (the copy loop bound [bp-4]==0xa).
+    SaveGame h;
+    h.chars.resize(kSaveCharCount);
+    assert(recruit_join(h, "ABCDEFGHIJKLMNOP"));
+    assert(h.chars[0].name == "ABCDEFGHIJ");
+    printf("char_test: recruit join ok (name-only present=0 slot, 10-byte name)\n");
+}
+
 static void test_world_tick() {
     // world_tick: clock phase +1 wrap >7->0 (0x25C01), timer +0x57=4, MP regen
     // max(1,MPmax>>3) clamped, HP unchanged (docs/notes-clock.md).
@@ -2171,6 +2196,7 @@ int main(int argc, char** argv) {
     test_remove_sell();
     test_world_tick();
     test_combine_item();
+    test_recruit_join();
     test_rest_effect();
     test_temple_heal();
     test_temple_revive();

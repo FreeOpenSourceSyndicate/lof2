@@ -1222,6 +1222,13 @@ constexpr int kItemAmulet = 120;
 // 0x6b3d..0x6b6b is shop bookkeeping and is not reproduced here.)
 int give_item(SaveChar& c, int item_index);
 
+// The recruit join (image 0x1D99A): zero the first empty (`present == 0`) 0x19A
+// slot, then copy the SNSC class `name` (its first 10 bytes; the copy loop stops
+// at 0xa) into slot[1..10].  No HP, no stats, and `present` stays 0 -- this is the
+// engine's own minimal join (G-018), reproduced verbatim.  Returns false when the
+// party has no empty slot (the "finds no place in the team" sibling line).
+bool recruit_join(SaveGame& g, const std::string& name);
+
 // Combine the item in inventory `slot` with its paired item (the item's f5
 // index) if that pair is also carried (item effects 15/40).  Removes both and
 // adds the result item, whose index is max(a,b)+1 -- verified against the

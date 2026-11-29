@@ -303,10 +303,13 @@ stats, no `present`.  The join path `0x20EF6` also sets nothing before the displ
 refresh (`lcall 0x2a7d:0x449a`).  The segment globals `0xb036` (copy) and `0xb0d2`
 (display) have **no `mov [addr],ax` setter** anywhere in the image (`a3/89 06/c7 06`
 scan = 0 hits), so they are loader/data-initialised, and the alias + *where* a
-recruit's `present`/HP are set is still undecoded.  **Conclusion: the recruit join
-is blocked on the party/ROST structure setup** — a faithful port would reproduce a
-`present`=0 name-only slot (invisible), and making it functional needs the stats
-decode.  Left blocked; not guessed.
+recruit's `present`/HP are set is still undecoded.  **Implemented 2026-11-29 (M):** `recruit_join()` (`port/char.{h,cpp}`) now
+reproduces exactly that — first empty (`present==0`) slot, memset the 0x19A slot,
+copy the SNSC class name (≤10 bytes) into slot[1..10], `present` stays 0.  Wired
+into `fire_cell_event` (the type-1 branch, printing the engine's "finds no place"
+sibling line when the party is full).  Pinned by `char_test::test_recruit_join` +
+`recruit_event_test`.  A *functional* member (`present`=1 + stats) is **not** the
+engine's behaviour and is deliberately **not** synthesised (Rule 1).
 
 ### G-016 — the `SpecType` labels come from record text, not from code
 
