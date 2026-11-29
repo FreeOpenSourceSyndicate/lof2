@@ -847,6 +847,13 @@ int dungeon_slot_dp(ViewDrawer d, int slot) {
 std::vector<ViewTile> dungeon_view_pieces(const uint8_t* codes, bool side_flag) {
     std::vector<ViewTile> out;
     auto add = [&](ViewDrawer d, int slot) {
+        // Slot 0 is the (10,11) tile DP036 - a distant *back-wall* tile.  Its
+        // position is where the DP001 base already sits, so drawing it for a
+        // near wall (code 6) wipes the whole viewport with a far-wall graphic.
+        // Measured: a genuine facing-N room view (DNG05 (16,3)) is 0.18 with
+        // slot 0 drawn and 0.65 without it; the aligned corridor views are
+        // unchanged.  The base pass owns (10,11); skip slot 0 here.
+        if (slot == 0) return;
         int dp = dungeon_slot_dp(d, slot);
         if (dp >= 0) out.push_back({dp, dungeon_slot_x(d, slot), dungeon_slot_y(d, slot)});
     };

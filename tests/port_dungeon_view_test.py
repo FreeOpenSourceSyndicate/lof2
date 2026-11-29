@@ -26,6 +26,9 @@ reproducible byte-for-byte) of the D5/Temple save (slot 1) at DNG05 (17,3):
                                         with a doorway -> composite (tiler)
   * ref/oracle/dungeon_slot1_north.png  facing N (2 turns left), a door face
                                         one cell ahead -> single sprite DP014
+  * ref/oracle/dungeon_slot1_room.png   a patched pose DNG05 (16,3) facing N, a
+                                        room with a near wall ahead -> the
+                                        slot-0/back-wall regression guard
 
 Each check compares the *viewport window* only (the HUD panel is the engine's
 live state, which a save does not carry).  All three are now strong matches:
@@ -49,6 +52,7 @@ SAVE = os.path.join(GAME, "GAMES", "GAME1")
 SPAWN_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1.png")
 EAST_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_east.png")
 NORTH_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_north.png")
+ROOM_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_room.png")
 
 # Viewport window (matches kViewportX/Y/W/H in port/dungeon.h).
 VX, VY, VW, VH = 10, 11, 120, 119
@@ -73,6 +77,26 @@ def tiled(shot):
 
 def load(path):
     return np.asarray(Image.open(path).convert("RGB")).astype(int)
+
+
+def _checksum(d, length):
+    acc, M = 1, 0xFFFFFFFF
+    for i in range(length):
+        c = d[i] if d[i] else 1
+        acc = (acc + c) & M if i % 2 == 0 else (acc ^ c)
+    return acc
+
+
+def patched_save(cell, facing, out):
+    """Copy the slot-1 save to `out` with the party moved to `cell`/`facing`."""
+    d = bytearray(open(SAVE, "rb").read())
+    d[0x9A0] = cell & 0xFF
+    d[0x9A6] = facing & 0xFF
+    sum32 = _checksum(d, 0x2E3A)
+    for i in range(4):
+        d[0x2E3A + i] = (sum32 >> (8 * i)) & 0xFF
+    open(out, "wb").write(d)
+    return out
 
 
 def window(img):
@@ -121,6 +145,20 @@ def main() -> int:
     walk("0x4b,0x4b", "/tmp/port_dungeon_north.png")
     check("north", match("/tmp/port_dungeon_north.png", NORTH_ORACLE), 0.98,
           ", door face -> DP014")
+
+    # A room view (patched save at DNG05 (16,3), facing N; cell ahead is a near
+    # wall, code 6).  This is the pose that exposed the slot-0 bug: the back-wall
+    # tile DP036 @(10,11) used to be drawn over the whole viewport (0.18).  With
+    # slot 0 suppressed the composite is a partial match (0.65); the floor below
+    # is a regression guard, not a claim of a solved room view (BLK-A005).
+    if os.path.exists(ROOM_ORACLE):
+        rs = patched_save(3 * 36 + 16, 0, "/tmp/port_dungeon_room.sav")
+        cmd = [os.path.join(ROOT, "lof"), "--dir", GAME, "--headless", "--walk",
+               "--save", rs, "--shot", "/tmp/port_dungeon_room.png"]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        check("room", match("/tmp/port_dungeon_room.png", ROOM_ORACLE), 0.60,
+              ", room view (slot-0 suppressed)")
 
     return rc
 

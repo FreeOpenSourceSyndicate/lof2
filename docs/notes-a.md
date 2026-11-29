@@ -3943,3 +3943,40 @@ still to be confirmed on a non-D5 tileset.
 Still open: (a) door-face for other tilesets (confirm slot 14 there); (b) the
 far-row/slot-0 tiler dispatch (~5% on open corridors); (c) other door codes
 (3/8) if any render as faces.  None block the shipped views.
+
+## Round 61 — slot-0 dispatch fixed (a back-wall tile was wiping the view)
+
+Investigated the "far-row / slot-0" residue with a fresh **genuine** DOSBox
+capture of a room pose: DNG05 **(16,3) facing N** — one step left of spawn, in
+the same (monster-free) start room — saved as `ref/oracle/dungeon_slot1_room.png`
+(verified monster-free: no index 10/`(85,255,85)` encounter pixels, and the right
+panel is empty).  The cell directly ahead, (16,2), is a near wall (tile 6,
+`code[1] == 6`), and the engine renders it as a lit wall on the right with an
+opening to the left.
+
+Rendering that pose exposed a real bug: the port scored **0.18**, drawing a
+symmetric checkered room full of green squiggles.  Cause: the per-cell dispatch
+maps the straight-ahead cell (`cell 0x35`, index 1) to **slot 0**, and slot 0's
+sprite is **`DP036` blitted at (10,11)** — a big *back-wall* tile that fills the
+whole 120x119 viewport.  `(10,11)` is exactly where the `DP001` base already
+sits, so drawing `DP036` there wipes the near view with a distant wall graphic.
+
+**Fix (`dungeon_view_pieces`)**: skip slot 0.  The base pass owns `(10,11)`; only
+the far-wall position of `DP036` makes sense, and no measured pose needs it drawn
+as a near piece.  Measured effect: the room pose **0.18 -> 0.65**, while
+spawn/E/N/W/(4,2) are **unchanged** (none draw slot 0).  Guarded by
+`tests/dungeon_test.cpp::slot-0 back-wall tile suppressed` and a new `room` row
+in `tests/port_dungeon_view_test.py` (floor 0.60; a regression guard, not a
+claim of a solved room view — the remaining 35% is the masked sub-pixel blitter,
+not yet captured).
+
+**Not shipped (measured but rejected):** swapping the left/right drawer for
+codes 7/8 lifts East 0.93->0.95 and West 0.86->0.92, but *hurts* the room pose
+(0.65->0.63), so it is **not** a universal correction.  The code 7/8 side-wall
+drawer selection is still open (needs clean side-wall oracles for both facings).
+
+**Capture-hygiene footnote:** two attempted room oracles — (16,4) N and (17,5) S
+— came back with a roaming-monster sprite in the viewport (the exact
+random-encounter trap from Round 59).  Discarded.  Only poses adjacent to spawn
+stayed monster-free; distant rooms need a game-time pause or repeat-capture
+byte-identity check before they can serve as oracles.

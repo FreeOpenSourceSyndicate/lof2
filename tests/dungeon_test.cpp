@@ -705,6 +705,26 @@ static void test_base_view(const std::string& dir) {
         }
     }
 
+    // Slot 0 is the (10,11) back-wall tile DP036; drawing it for a *near* wall
+    // wipes the whole viewport with a far-wall graphic (a genuine facing-N room
+    // view, DNG05 (16,3), scores 0.18 with it and 0.65 without).  The DP001 base
+    // owns (10,11), so slot 0 must never appear in the piece list.
+    {
+        Dungeon rr;
+        if (load_dungeon(dir + "/DNG05", rr)) {
+            DungeonPos room{16, 3, 0};            // facing N: cell ahead is a wall
+            uint8_t codes[22];
+            dungeon_view_codes(rr, room, codes);
+            assert(codes[1] == 6);                // near wall at the straight-ahead cell
+            bool slot0_drawn = false;
+            for (const ViewTile& t : dungeon_view_pieces(codes, false))
+                if (t.x == kViewportX && t.y == kViewportY && t.dp == 36)
+                    slot0_drawn = true;
+            assert(!slot0_drawn);
+            std::printf("dungeon_test: slot-0 back-wall tile suppressed (room view)\n");
+        }
+    }
+
     // The outdoor bank (D0) ships no DP058..DP060, so asking for them would name
     // a file that is not on disk.  Ground truth (docs/notes-a.md Round 50): the
     // engine draws DP001 for a wall ahead in D0, not a flat wall face.  The

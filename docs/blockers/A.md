@@ -19,7 +19,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-A<nnn>`, numbered from
 | BLK-A002 | A (dungeons) | Maintainer | Medium | **Resolved** (2026-11-12) | — |
 | BLK-A003 | A (dungeons) | Agent A | Medium | **Resolved** (2026-11-08) | — |
 | BLK-A004 | A (dungeons) | Maintainer | Medium | Resolved | — |
-| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29:** the `dungeon_slot1_moved.png`/`_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). `render_dungeon_first_person` now ships: tiler composite for dungeon tilesets (spawn 0.99, East corridor 0.93) + **door-face dispatch** (door tile 7 ahead → single `DP014`, North 0.59→0.997), all derived from genuine DOSBox captures (Round 60). Genuine oracles: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. Remaining: door-face on non-D5 tilesets, far-row/slot-0 dispatch (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
+| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18. **2026-11-29:** the `dungeon_slot1_moved.png`/`_forward.png` oracles are **encounter screens**, not dungeon views (Round 59, notes-a). `render_dungeon_first_person` now ships: tiler composite for dungeon tilesets (spawn 0.99, East corridor 0.93) + **door-face dispatch** (door tile 7 ahead → single `DP014`, North 0.59→0.997), all derived from genuine DOSBox captures (Round 60). Genuine oracles: `dungeon_slot1_east.png`, `dungeon_slot1_north.png`. **Round 61:** slot-0 dispatch fixed — slot 0 is the `(10,11)` back-wall tile `DP036`; drawing it for a near wall wiped the viewport (room pose (16,3) N 0.18→0.65), now suppressed (base owns `(10,11)`), guarded by `dungeon_test.cpp` + a `room` row (`dungeon_slot1_room.png`, floor 0.60). Remaining: door-face on non-D5 tilesets, the code 7/8 side-wall drawer selection (E/W left-right swap measured 0.93→0.95 / 0.86→0.92 but hurts the room pose, so *not* shipped — needs clean side-wall oracles), and the masked sub-pixel blitter (the ~35% room-view residue; its per-row mask was never captured). (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
 | BLK-A006 | A (dungeons) | Maintainer | High | **Resolved** (2026-11-08) | — |
 
 ---
@@ -1390,3 +1390,26 @@ Slot 14 is the door view, consistent with the already-tested
 unchanged.  Unit guard: `tests/dungeon_test.cpp` (door-ahead == DP014 blit;
 open-ahead != DP014).  Remaining: confirm slot 14 on a non-D5 tileset; other door
 codes (3/8); far-row/slot-0 tiler dispatch.
+
+### BLK-A005 — slot-0 back-wall tile suppression (Round 61)
+A genuine room capture, DNG05 **(16,3) facing N** (`ref/oracle/dungeon_slot1_room.png`,
+the cell straight ahead (16,2) is a near wall, tile 6), scored **0.18** in the
+port.  Root cause: the 15-cell dispatch maps the straight-ahead cell (`0x35`,
+index 1) to **slot 0**, whose sprite is **`DP036` at (10,11)** — a full-viewport
+*back-wall* tile.  `(10,11)` is where the `DP001` base is already drawn, so
+`DP036` overwrote the near view with a distant wall.  Fix: `dungeon_view_pieces`
+now skips slot 0 (the base pass owns `(10,11)`).  Effect: the room pose
+**0.18 -> 0.65**, the four aligned corridor/door poses unchanged.  Guards:
+`dungeon_test.cpp` asserts slot 0 (`DP036` @(10,11)) is absent for the
+code-6-ahead pose; `port_dungeon_view_test.py` adds a `room` row (floor 0.60).
+
+Not shipped (measured, rejected): swapping the code 7/8 left/right drawer lifts
+East 0.93->0.95 and West 0.86->0.92 but *drops* the room pose 0.65->0.63, so the
+side-wall drawer selection is not a simple global flip.
+
+Still open (BLK-A005): the ~35% room-view residue is the **masked sub-pixel
+AND-OR blitter** (its per-row mask pointer — `cs:[0x37a]`/bp — was never captured
+from the emulator; see the earlier "masked AND-OR" entry); the code 7/8 side-wall
+drawer rule for both facings (needs clean side-wall oracles — adjacent-to-spawn
+poses only, since distant rooms spawn roaming monsters); door-face on a non-D5
+tileset.
