@@ -329,6 +329,19 @@ type-1), pinned by `char_test::test_recruit_join`.  Still open: the post-recruit
 **HP recompute** (GAME4 shows 72, not the join roll), the `??` sheet render, and
 the class-based combat / no-equip rule.
 
+**THE SNSC FLAG = `+0x1b == 12` (profession), found in code 2026-11-29 (M):**
+`recruit_join` writes `+0x1b`=12 as a *constant* (independent of the SNSC class) —
+that constant is the NSC marker.  The engine tests `cmp byte [rec+0x1b], 0xc` in
+three places: (a) **`0x190FF`** the per-member value display — when `==12` it skips
+the value print (this is the sheet's `??`), otherwise it prints the number; (b)
+**`0x195CF`** the per-member decision/action — when `==12` it `jmp 0x197AA` (a
+separate NSC path) instead of the normal spell/action selection at `0x195d9`; (c)
+**`0x264BD`** eligibility (`[+0x6a]==0 || +0x1b==12`).  So the **same flag**
+(`+0x1b==12`) drives both the `??` sheet *and* the combat path — exactly as the
+owner suspected.  Owner GAME5 (corrupted, `+0x1b`=0) is therefore a normal member
+again (numeric sheet, can equip).  Remaining to implement in the port: the sheet's
+`??` branch and the combat NSC path, both keyed on `+0x1b==12`.
+
 ### G-016 — the `SpecType` labels come from record text, not from code
 
 - **Guess:** the names in `port/char.h`'s `SpecType` enum (`SPEC_TYPE_DOOR = 7`,
