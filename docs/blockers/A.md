@@ -19,7 +19,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-A<nnn>`, numbered from
 | BLK-A002 | A (dungeons) | Maintainer | Medium | **Resolved** (2026-11-12) | — |
 | BLK-A003 | A (dungeons) | Agent A | Medium | **Resolved** (2026-11-08) | — |
 | BLK-A004 | A (dungeons) | Maintainer | Medium | Resolved | — |
-| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18; the **first-person view renderer** (base + drawers + double-buffer) is **OPEN** — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
+| BLK-A005 | A (dungeons) | Agent A (parallel lane) | High | **In progress** — encounter-id producer part closed 2026-11-18; the **first-person view renderer** (base + drawers + double-buffer) is **OPEN** (work/dungeon-view agent, 2026-11-29) — brief: [`../HANDOFF-BLK-A005.md`](../HANDOFF-BLK-A005.md) | — |
 | BLK-A006 | A (dungeons) | Maintainer | High | **Resolved** (2026-11-08) | — |
 
 ---

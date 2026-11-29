@@ -1,3 +1,5 @@
+CLAIM 2026-11-29 dungeon-view agent: BLK-A005 dungeon first-person view renderer (post-step/corner composite)
+
 # notes-a.md — Agent A (dungeons)
 
 CLAIM: Workstream A — decode `DNGS/DNGnn` (29 files) and render a walkable map.
