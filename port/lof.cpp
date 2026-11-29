@@ -2150,6 +2150,8 @@ int main(int argc, char** argv) {
     bool amulet_flag = false;
     int amulet_give = 0;          // 1-based character to receive the amulet (0 = none)
     std::string amulet_out;       // where --amulet-give writes the updated save
+    int equip_member = 0, equip_slot = -1;  // --equip/--unequip: 1-based member, 0-based slot
+    bool equip_do = false, equip_on = true;
     bool decision_flag = false;
     bool round_result_flag = false;
     bool fight_flag = false;
@@ -2253,6 +2255,14 @@ int main(int argc, char** argv) {
             amulet_flag = true;
         }
         else if (std::string(argv[i]) == "--amulet-out" && i + 1 < argc) amulet_out = argv[++i];
+        else if (std::string(argv[i]) == "--equip" && i + 2 < argc) {
+            equip_do = true; equip_on = true;
+            equip_member = atoi(argv[++i]); equip_slot = atoi(argv[++i]);
+        }
+        else if (std::string(argv[i]) == "--unequip" && i + 2 < argc) {
+            equip_do = true; equip_on = false;
+            equip_member = atoi(argv[++i]); equip_slot = atoi(argv[++i]);
+        }
         else if (std::string(argv[i]) == "--fight") {
             fight_flag = true;
             // Optional "hp[:count]" defender spec.
@@ -2326,6 +2336,31 @@ int main(int argc, char** argv) {
         round_rows.push_back({-7, false, false, false, 1});
         round_rows.push_back({0, false, false, false, 1});
     }
+    if (equip_do) {
+        SaveGame sg;
+        bool have_sg = false;
+        if (!save.empty()) { sg = load_save(save); have_sg = sg.ok; }
+        if (!have_sg) { fprintf(stderr, "lof: --equip needs a valid --save\n"); return 1; }
+        int idx = equip_member - 1;
+        if (idx < 0 || idx >= (int)sg.chars.size() || sg.chars[idx].present == 0) {
+            fprintf(stderr, "lof: --equip %d: no present character\n", equip_member);
+            return 1;
+        }
+        if (amulet_out.empty()) { fprintf(stderr, "lof: --equip needs --amulet-out\n"); return 1; }
+        if (!equip_item(sg.chars[idx], equip_slot, equip_on)) {
+            fprintf(stderr, "lof: --equip %d slot %d: cannot %s (empty slot, bad index, or NSC)\n",
+                    equip_member, equip_slot, equip_on ? "equip" : "unequip");
+            return 1;
+        }
+        if (!write_save_file(amulet_out, build_save(sg))) {
+            fprintf(stderr, "lof: cannot write %s\n", amulet_out.c_str());
+            return 1;
+        }
+        fprintf(stderr, "lof: character %d %s slot %d\n", equip_member,
+                equip_on ? "equipped" : "unequipped", equip_slot);
+        return 0;
+    }
+
     if (inn_rest_do > 0) {
         SaveGame sg;
         bool have_sg = false;

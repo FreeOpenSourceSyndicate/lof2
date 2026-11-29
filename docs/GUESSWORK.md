@@ -349,8 +349,15 @@ an empty inventory.  The −15 penalty (0x1480A) and the rest of the formula are
 identical to the normal 0x14D80 melee, so `melee_round` already handles it; only the
 weapon *source* differs.  Wired in `build_party_combatants` (`+0x16 != 0xff ->
 weapon_damage = item[+0x82].damage`), pinned by `combat_test::test_nsc_weapon`.
-Still open: the **no-equip** rule (the port has no standalone equip/unequip toggle
-yet — only `use_item_effect`), and the post-recruit HP recompute (GAME4 HP=72).
+Still open: the post-recruit HP recompute (GAME4 HP=72).  **Equipment logic DONE
+2026-11-29:** `equip_item()` toggles the inventory slot's worn/wielded flag
+(record `+0x82 + slot*4 + 1`) and refuses an NSC (the decision path 0x195CF skips
+"use object" for `+0x1b==12`, so wear/wield is never offered).  The equipped-item
+derived stats are the existing `defense_from_items`/`weapon_slots`; the engine's
+0x29FB1 handler just folds the item effect into the character's +0x5a/+0x5b, which
+those helpers already recompute from the flag.  CLI `--equip N SLOT` /
+`--unequip N SLOT` (with `--save`/`--amulet-out`); pinned by
+`char_test::test_equip_item`.
 
 ### G-016 — the `SpecType` labels come from record text, not from code
 

@@ -1341,6 +1341,21 @@ static void test_is_nsc() {
     printf("char_test: is_nsc ok (+0x1b==12)\n");
 }
 
+static void test_equip_item() {
+    // Equip/unequip toggles the slot's worn flag (record +0x82 + slot*4 + 1).  An
+    // NSC (profession +0x1b==12) cannot equip; empty/out-of-range slots are refused.
+    SaveChar c{};
+    c.raw[0x82] = 5;            // slot 0 holds item 5
+    c.raw[0x82 + 1] = 0;
+    assert(equip_item(c, 0, true) && c.raw[0x83] == 1);
+    assert(equip_item(c, 0, false) && c.raw[0x83] == 0);
+    assert(!equip_item(c, 1, true));   // empty slot
+    assert(!equip_item(c, 99, true));  // out of range
+    c.raw[0x1b] = 12;                  // NSC
+    assert(!equip_item(c, 0, true));
+    printf("char_test: equip ok (toggle + no-equip NSC)\n");
+}
+
 static void test_world_tick() {
     // world_tick: clock phase +1 wrap >7->0 (0x25C01), timer +0x57=4, MP regen
     // max(1,MPmax>>3) clamped, HP unchanged (docs/notes-clock.md).
@@ -2221,6 +2236,7 @@ int main(int argc, char** argv) {
     test_combine_item();
     test_recruit_join();
     test_is_nsc();
+    test_equip_item();
     test_rest_effect();
     test_temple_heal();
     test_temple_revive();

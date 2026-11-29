@@ -1230,6 +1230,13 @@ int give_item(SaveChar& c, int item_index);
 // character again (numeric sheet, can equip).
 bool is_nsc(const SaveChar& c);
 
+// Equip / unequip the item in inventory `slot_index` (0..47): set or clear the
+// slot's worn/wielded flag (record +0x82 + slot*4 + 1).  An NSC (profession
+// +0x1b == 12) cannot equip -- the decision path (0x195CF) routes it to the rank
+// handler instead of "use object", so wear/wield is never offered.  Returns false
+// for an empty slot, an out-of-range slot, or an NSC.
+bool equip_item(SaveChar& c, int slot_index, bool equip);
+
 struct CombatRng;
 
 // The full recruit init (image 0x1D99A): create a visible NSC in the first empty

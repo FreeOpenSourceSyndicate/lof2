@@ -326,6 +326,15 @@ int give_item(SaveChar& c, int item_index) {
 
 bool is_nsc(const SaveChar& c) { return c.raw[0x1b] == 12; }
 
+bool equip_item(SaveChar& c, int slot_index, bool equip) {
+    if (slot_index < 0 || slot_index >= 48) return false;
+    if (is_nsc(c)) return false;
+    int base = kCharInv82 + slot_index * 4;
+    if (c.raw[base] == 0) return false;  // empty slot
+    c.raw[base + 1] = equip ? 1 : 0;
+    return true;
+}
+
 bool recruit_join(SaveGame& g, const SnsRecord& rec, CombatRng* rng) {
     CombatRng local;
     CombatRng& R = rng ? *rng : local;
