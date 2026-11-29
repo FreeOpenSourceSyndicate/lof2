@@ -1,5 +1,8 @@
 # notes-b — Workstream B (characters / items / combat)
 
+**CLAIM 2026-11-29 lof2/B: area B — level-up rework (image 0x9144..0x96E6),
+then P-5 spell slot/target, P-3 monster attack, P-11 P/B flags.**
+
 **Claim (2026-11-08):** Agent B. Working on `SYST/SPEC0..SPEC7`, `ROST/ROST`,
 `ROST/SHOP`. Own files: `port/char.{h,cpp}`, `tools/spec.py`,
 `tests/char_test.cpp`, this file.
@@ -2279,3 +2282,257 @@ copies it from a register whose value came from elsewhere.  Static scanning is
 therefore the wrong tool for this one: use `LOF_WATCH=lo:hi` over the row's
 `+0x06` byte during a real fight, which reports the writing `cs:ip` directly
 (`LOF_CAP` gave the *value*, `LOF_WATCH` will give the *writer*).
+
+## Level-up rework — full control-flow trace of image 0x9144..0x99F7 (2026-11-29)
+
+This replaces the simplified `level_up()` (four skill bytes, no attribute/ability
+gains) and corrects the 2026-11-24 note that said the routine "never writes
++0x45/+0x46/+0x48".  Every address below is an image offset; the routine runs in
+code segment `0x508` (stored) — reached by `lcall 0x508,0x395a` at image `0xFC69`
+→ flat `0x89DA` — so a `cs:[off]` table is at image `0x5080 + off`.
+
+### The routine is the House-of-Trades action body, not a standalone function
+
+`0x89DA` is `train_action(char, mode, arg_dword)` with a `push bp; mov bp,sp`
+prologue; `0x8894` is the House dispatch that calls it with `call cs:0x89DA`.
+The level-up body starts inline at `0x9144` (the section after the gold-fee
+payment).  `[bp+6]` = character index, `[bp+0xa]:[bp+0xc]` = a dword argument
+that equals `-3:-1` for the *silent* variant: every message print and the
+`0x1b39:0x264` delay is skipped, but the numeric effects are identical.
+
+### Structure (normal, non-silent entry)
+
+```
+0x9144  inc byte es:[bx+si+0x17]                     ; level += 1
+0x9148  print ds:0x4ea6 " enters the %ld rank."
+0x9164  ax = rand(10); inc ax                         ; rand(10)+1  (0x2A7D:0x2F6A)
+0x918E  add word es:[bx+si+0x22], ax                  ; hp current
+0x91A6  add word es:[bx+si+0x20], ax                  ; hp max
+0x91AA  if arg dword != -3:-1 -> lcall 0x1b39:0x264   ; text delay
+0x91BB  [bp-0x12]=0 ; [bp-0x14]=0                     ; 32-bit ability-pick counter
+0x91C3  jmp 0x9354                                    ; skip the fall-through block
+```
+
+### The nine-skill block is NOT dead / skipped — it is the dispatch targets
+
+`0x91C6..0x9334` is nine near-identical handlers, one per training skill, in
+this order (each does `add ax,<off>; les bx; cmp byte es:[bx],0x64; jae next;
+inc byte es:[bx]`):
+
+| idx | ability (ds:0xb28 far-ptr list) | byte |
+|----:|----------------------------------|-----:|
+| 0 | Negotiating     | +0x25 |
+| 1 | Attack          | +0x27 |
+| 2 | Defence         | +0x28 |
+| 3 | Concentration   | +0x2b |
+| 4 | Pick-pocketing  | +0x2d |
+| 5 | Stalking        | +0x30 |
+| 6 | Trap detecting  | +0x32 |
+| 7 | Trap disarming  | +0x34 |
+| 8 | Lock picking    | +0x36 |
+
+Handlers 0..7 **fall through** into the next (only handler 8 ends with a
+`jmp 0x934c`), and the `cs` jump table at image `0x933A` holds the nine entry
+offsets `0x4146,0x416F,...,0x428E` (= `0x91C6 + 0x29n`) which the ability loop
+jumps through.  **So picking ability `idx` increments every skill byte from
+`idx` to `+0x36`.**  This is not a misreading: every shipped save shows it —
+e.g. a Priest (prof 5, only idx 3 learnable) keeps +0x27/+0x28 at their level-1
+values (Lara lvl3 `05 06`) while +0x2b..+0x36 gain +2 per level (Lara `49 04 04
+09 09 04`); a Warrior (idx 1/2) grows the whole tail but never +0x25.
+
+### Two ability picks per level
+
+```
+0x9354  cmp word [bp-0x12],0 ; jle 0x935d ; jmp 0x9472
+0x935d  jl 0x9368 ; cmp word [bp-0x14],2 ; jb 0x9368 ; jmp 0x9472
+0x9368  idx = rand(9)                                  ; 0x2A7D:0x2F6A
+0x937D  bx = profession(+0x1b) * 9 + idx               ; ds:0x9c2 table
+0x93A5  if table[bx] == 0 -> re-roll (0x9368)
+0x93AC  if silent -> skip the print
+0x93BB  print "<name> profits from training." newline "<ability> improves!"
+0x945E  if idx > 8 -> 0x934C ; else cs:[0x42BA][idx] -> handler idx (cascade)
+0x934C  counter += 1 ; jmp 0x9354
+```
+
+Because the counter starts 0 and the loop continues while `low < 2`, exactly
+**two** picks happen per level (so two `<ability> improves!` messages, matching
+the DOSBox captures).  The per-profession availability matrix
+(ds:0x9c2, image 0x3D1E2, 12 × 9) is transcribed into `level_up`; it reproduces
+the observed first-level gains per profession exactly (Warrior 1/2, Barbarian
+1/2/6, Rogue 2/4/5/6/7/8, Smith 1, Scout 1/6, Priest 3, Druid 3, Magician 3,
+Illusionist 2/3, Paladin 1/2, Healer 3, Monk 1/2/4/6/7).
+
+### Periodic attribute gain (every 3rd level)
+
+```
+0x9472  level = char[+0x17] ; div 3
+0x948F  if remainder != 0 -> 0x96F7 (derived-stat recompute)
+0x9501  sel = rand(4)                                  ; 0x2A7D:0x2F6A
+0x950F  sel 0 -> Con(+0x44) "Condition " + "improves!"  0x4EF7/0x4F02
+        sel 1 -> Str(+0x45) "Strength "  + "improves!"  0x4F0C/0x4F16
+        sel 2 -> Dex(+0x46) "Dexterity " + "improves!"  0x4F20/0x4F2B
+        sel 3 -> Wis(+0x48) "Wisdom "    + "improves!"  0x4F35/0x4F3D
+        (anything else -> 0x96E6)
+each: cmp byte,0x13 ; jae next ; inc ; print only when it actually rose
+```
+
+So the attribute gain is **gated on the new level being a multiple of 3** and
+adds exactly one attribute, capped at 19 — the 2026-11-24 "never writes the
+attributes" note was wrong; the 2026-11-26 note was right about the fact but did
+not resolve *which entry* reaches the nine-skill block (now resolved: the cs
+jump table from the ability loop).
+
+### RNG stream order
+
+`0x2A7D:0x2F6A(n)` is `rand32 % n` (LCG `0x1dec`, signed modulo `0x1f32`), so it
+returns `0..n-1`.  The routine consumes, in order: `rand(10)` (HP), then for each
+of the two picks one or more `rand(9)` (re-rolling on a 0 table byte), then
+`rand(4)` for the attribute **only** when `level % 3 == 0`.  The port keeps the
+engine's `CombatRng` as the generator (now header-inline), consumes the HP roll
+first even when the caller supplies an explicit HP value (so the ability stream
+is aligned), and uses a default-seeded local RNG when the caller passes none
+(the engine seeds from the BIOS tick; the CLI's `--train` keeps its explicit HP).
+
+### Port changes
+
+`port/char.{h,cpp}`: nine named skill-offset constants; `LevelUpResult` now
+carries the nine per-byte `skill_gain[]` and `improved` holds the engine's own
+ability/attribute names; `level_up(SaveChar&, int hp_gain, CombatRng* = nullptr)`
+and `train_character(..., CombatRng* = nullptr)` implement all three gains.
+`tests/char_test.cpp::test_level_up` is rewritten with the seed-1 RNG stream
+(41,18467,...) and real cascade values for a Warrior and a Priest plus the
+every-3rd-level Con gain.  `CombatRng::rand15/below` moved inline into
+`port/combat.h` so `char.cpp` can use them without a link dependency on
+`combat.cpp` (keeps `dungeon_test`'s link line untouched).
+
+## P-5 — spell slot / target selection decoded (2026-11-29)
+
+The combat cast routine was already transcribed (effect layer, `resolve_round`
+casting, charge consumption, the slot-0 `--ui` selection).  The two *unported*
+pieces were the slot picker and the target picker; both are now traced.
+
+### Corrected field map: +0x0d = target, +0x0e = item slot / spell index
+
+The 2026-11-20 note had these swapped (`+0x0e` target, `+0x0d` "selected flag").
+The action dispatcher settles it — image `0x17BAA` (`0x17982`'s quick path),
+per party slot:
+
+```
+17BE2  al = char[+0x0d]            ; the ACTION argument (the target)
+17BE7  [bp-0xc] = ax
+17BF3  if char[+0x0f] == 4 -> 0x17C04   ; Cast Spell
+17BFA  if char[+0x0f] == 3 -> 0x17C04   ; Use object
+17C01  else -> 0x17C8F                   ; the attack path
+17C37  al = char[+0x0e]            ; the ITEM/SPELL argument
+17C45  if char[+0x0f] == 3 -> map char[+0x0e] through the 32-byte item
+       table  [0xafa8]:0xfd4 (an item slot -> the item's effect byte)
+```
+
+The config-menu handlers write them in that order:
+* use object (`0x19380`): item slot from `0x212f:0x4e36(-1, char)`, then the
+  "Who has <name> aimed at (1-6)?" prompt (`0x212f:0x789c`), storing
+  `char[+0x0d] = pick - 1` (`0x1956B`) and `char[+0x0e] = item slot` (`0x19583`),
+  then `char[+0x0f] = 3` (`0x19598`).
+* `(P)erform magic` (`0x195A0`, triggered when the key word `== 0x50` at
+  `0x195A0` and the character is selectable, `+0x1b != 12`, `+0x69 != 0`):
+  the slot picker `0x212f:0x4e36(2, char)` returns a slot; the spell index is
+  `school_base(prof) + slot` (`0x19623..0x19637`, the `0xc0e` table); the
+  handler then stores `char[+0x0e] = spell index` (`0x1966A` / `0x19747`) and
+  `char[+0x0f] = 4` (`0x1967F` / `0x1975C`).  So `+0x0e` holds the **spell
+  index**, which is exactly the representation the port's slot table already
+  uses (`+0x142+2s` = `school_base + s`).
+
+### Target kind from the spell record's `data[0]`
+
+The magic handler branches on the spell flags byte (`es:[0x2712]`, i.e.
+`data[0]`):
+
+```
+19646  test byte [bx+0x2712], 0x02 ; jne 0x1964E  -> char[+0x0d]=0, cast (SELF)
+19698  test byte [bx+0x2712], 0x04 ; jne 0x196A7  -> ask "aimed at (1-6)"
+1969E  test byte [bx+0x2712], 0x01 ; jne 0x196A7  -> same (TARGET)
+19775  test byte [bx+0x2712], 0x10 ; jne 0x19791  -> char[+0x0d]=0, cast (SELF)
+1977D  call 0x18cea(char)                        -> Other: a selector decides
+```
+
+`port` exposes this as `spell_target_kind()` (Self / Target / Other) — the
+branch structure verbatim, not a semantic guess; the flags for real spells are
+Light 2 -> Self, Word of weakening 10 (0x10) -> Self, Healing I 80 (0x04) ->
+Target, Enchant weapon 60 (0x01) -> Target, Word of sleep 5 (0x08) and Magic
+arrow 3 (0x20) -> Other.
+
+### Why the port needed a physical slot
+
+`spell_slots()` **compacts out empty slots**, so its vector index is not the
+record slot.  The engine addresses the slot array as `char + 2*slot + 0x142`
+(image `0x12A1E`), and the charges as `+0x143+2slot`, so "cast slot 2" means the
+fourth pair, not the third non-empty entry.  `SpellSlot` now carries `slot`, and
+`spell_index_at_slot()` / `spell_slot_of_index()` give the record-side mapping
+(the engine recovers the slot from the stored spell index as
+`index - school_base`, image `0x12AE0..0x12AFC`).
+
+### What the port now exposes (and what still needs wiring in `port/lof.cpp`)
+
+`port/combat.h`: `Combatant::spell_slot`; `chosen_target()` (char `+0x0d`) and
+`chosen_spell_index()` (char `+0x0e`); `cast_combat_spell`/`resolve_round` cast
+whatever 1-based index `Combatant::spell` holds, so a slot-2 Healing II heals
+18 instead of slot 0's Healing I (8) — pinned by `combat_test::test_cast_round`.
+
+**`port/lof.cpp` is area M** and still has the two wiring bugs this decode
+exposes (`make_combatant` sets `k.target = r[0x0e]`, and the `--ui` cast path
+sets `k.spell = spell_slots(c)[0].index` and consumes slot `0`).  The maintainer
+should:
+* set `k.target = chosen_target(c)` (= `r[0x0d]`),
+* set `k.spell = spell_slot_of_index(...)`-selected index (or `chosen_spell_index(c)`
+  when the caster configured its spell), and
+* call `consume_spell_slot(c, spell_slot_of_index(c, m.spell))`.
+These are flagged in the PR; nothing in area B depends on the old mapping.
+
+## P-3 / P-11 — the monster-turn gate is the reachable case (2026-11-29)
+
+The monster attack path was already mapped to `0x15DF8 -> 0x15E1F` (notes §3a)
+and the gate captured: in the shipped Mercenary encounter the path *runs* (the
+trace hits `1DAF:8008` = image `0x159F8` and `0x15DF8`) but reaches the `0x137DE`
+epilogue without subtracting any HP.  I re-confirmed the decisive condition and
+made it explicit and testable as `monster_attack_gate()` (`port/combat.cpp`):
+
+```
+0x15DF8  target = char 0x19a*inst_index + [0xafa6]:0x30
+0x15E15  if target[+0x1f] == 7        -> abort (0x137DE)
+0x15E1F  if acting_row[+0x16] != 0xff  -> abort (0x137DE)
+0x15E3A  if inst[+0x106] | inst[+0x108] -> abort (0x137DE)
+```
+
+`acting_row[+0x16]` is the *next* 12-byte row's `+0x0a` HP low byte (captured
+rows `01 0c 01 00 32 01 ec 14 64 01 08 00` then `... 10 00`: the acting row's
+bytes 22..23 = next row's `0x10 00`).  Rows are built with HP a multiple of 8,
+so a fresh row is never `0xFF`; only a *damaged* row whose HP lands exactly on
+255 opens the gate.  The shipped 8/16-HP Mercenary never does.  So:
+
+* The **reachable case in shipped data is "the gate aborts"; the monster does
+  not act.**  That is measured behaviour the drop-in reproduces (its combat
+  model's defender phase is the port's abstraction, not this path).
+* The **damage path beyond `0x15E1F` is unreachable in shipped data and has no
+  oracle.**  I traced it far enough to record its shape but did **not** port a
+  guessed formula (Rule 1).  Shape, for the next agent:
+  - `0x15E70` reads `inst[+0x2b]` (range code): 2 -> action code 4, 3 -> 5,
+    else 2; then `inst[+0x39] != 0 && code != 4` bumps it to 3 (`0x15EA3`).
+  - `0x15EB5` calls `0x212f:0x9342(inst_index)` (the target row index).
+  - `0x15F0A..0x15FAC` scan the target's equipped items via
+    `0x212f:0x21d2(0, class, inst_index)` for classes 2, 3, 1, 5 into locals
+    `[bp-0x3e]`, `[bp-0x26]/[bp-0x24]`, `[bp-0x2a]/[bp-0x28]` — the armour /
+    shield / weapon slots that the attack can damage (the `P`/`B` flags).
+  - `0x15FBB/0x15FE4` pick one of a pair with `rand(2)` (`0x2a7d:0x2f6a`).
+  - `0x16002` computes a 3-term average `([bp-0xa]+[bp-0x32]+[bp-0x3a])/3`.
+  - `0x16117` calls `0x1299e` (the spell cast) when `inst[+0x39] != 0`; the
+    melee branch (`0x161AE`) loops `rand(inst[+0x3a]) + 1` attacks at
+    `0x1623A..0x1626x` (the hit/damage sums follow).  I did not finish the
+    final HP write because there is no way to exercise it against the original.
+
+**P-11.**  The `P` column is produced in the *defender* path (0x1756D..0x1759D,
+a party member's shield damaged by a monster hit).  It therefore needs the P-3
+gate to open, which shipped data never does.  `B` (`0x12846`/`0x13D7D`/
+`0x1471C`) is likewise in an unreached branch.  So both columns stay blank in
+every shipped encounter; `combat_test::test_round` pins `!row.p && !row.b`.
+Documented, not guessed — the failure mode to avoid is fabricating a formula for
+a path with no oracle.

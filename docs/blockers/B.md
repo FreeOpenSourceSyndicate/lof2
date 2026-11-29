@@ -21,6 +21,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-B<nnn>`, numbered from
 | BLK-B004 | B (characters/items) | Maintainer | Medium | **Resolved (2026-11-18)**: dispatcher+state+printer grounded; **column meanings derived from the decompilation** — W = weapon damaged, P = shield/armour damaged, B = ability improved, Attack = Passed/Failed. Owner play corroborated `P`; OT-003 (optional W/B corroboration) closed as not-needed | — |
 | BLK-B005 | B (characters/items) | Agent B | Medium | Resolved | — |
 | BLK-B006 | B (characters/items) | Maintainer | Low | **Partial (2026-11-24)**: **(R)epair DONE** — `repair_cost()`/`repair_item()`, cost = price − condition·price/100, magic/pristine refused, condition→100, pinned by `char_test::test_repair` + `port_building_test`. **Math helpers decoded** — the runtime library `0x2f0e` is now fully mapped: `0x1efe`=32×32 unsigned mul, `0x204a`=32÷32 unsigned div, `0x20ac`=32-bit unsigned modulo (verified by disassembly). **(S)ell / buy-haggling open — maintainer research, NOT an external block**: the price modifier reads a runtime arena window `[0xaf52]:0x4616` (a byte + a run of small signed modifiers `0,-10,-2,-4,-1,-1,-1,-4,…`, dumped with the Emporium open; `0x4616` itself reads 0) **spine now decoded 2026-11-24**: sell/repair share handler `0x5938` (sell=`S`->arg 0, repair=`R`->arg 1); it is an item-selection menu (char pick `0x212f:0x789c`, item list `0x212f:0x547e`) -> confirm `0x5818` -> remove item + add gold. Sell price (image `0x5C24..0x5D4A`): item price = item[+0xfce] (32-byte records); **condition term** = `(price*condition)/100 - price/25` (condition = inventory byte `+0x85`; helpers `0x1efe`=mul, `0x1e62`=signed div by 100, then `- price/25` via `div 0x19`); **haggle base** = `(price/100)*(haggle+1)` where `haggle = rand15 / charisma[+0x25]` (signed div `0x1f32`) and `rand15` is the LCG `0x1dec` (the *same* MS-C LCG as `CombatRng`, global seed `[0xaf06]`); final = base + condition term, decremented until `< price-10`. So the sell price is **random**, driven by the charisma-seeded LCG. The buy-side `[0xaf52]:0x4616==1` "fixed price" flag is buy-only (not in the sell path). **Still open:** pin the exact cap floor/signedness and confirm the rand->price end-to-end — needs a *scripted sell* with a known LCG seed (OT-006), since a random price has no single oracle. **Mechanic DONE 2026-11-24:** the sell *remove+pay* half is implemented — `remove_item()` (image `0x212f:0x7b6e`, compaction: shift later 4-byte slots down, clear last, `+0x6b`--, weight refresh) and `sell_item()` (gold `+0x72` += price at `0x611A`, then remove) + `lof --sell N SLOT PRICE`; pinned by `char_test::test_remove_sell` and `check_sell_mechanic` in `port_building_test.py`. Only the *random* price formula remains (it needs a known LCG seed -> OT-006), supplied as a parameter for now. Not guessed. | — |
+| BLK-B007 | B (characters/items) | Agent B | Low | **Resolved (2026-11-29, documented unreachable)**: the monster-turn gate `0x15DF8 -> 0x15E1F` needs the next 12-byte row's HP low byte to be `0xFF`; rows are built with HP a multiple of 8, so only a damaged row at exactly 255 opens it and every shipped encounter aborts (measured). The damage path beyond `0x15E1F` has no oracle and is documented, not ported (Rule 1). `P`/`B` columns therefore stay blank; pinned by `combat_test::test_round`/`test_monster_gate` | — |
 
 ---
 
@@ -375,3 +376,23 @@ bonus has a random component (Charisma haggling); (b) the identities of
 `0x1f32(rand, stat)` semantics.  Do **not** guess the sell price; sell/repair
 stay unimplemented until those are pinned (needs a live `LOF_SEGDUMP` of the
 party segment plus a DOSBox sell capture to validate the gold delta).
+
+## BLK-B007 — monster-turn gate / P-B columns are unreachable in shipped data
+
+- **Blocked lane:** B (characters/items)
+- **Responsible:** Agent B
+- **Priority:** Low
+- **Status:** Resolved (2026-11-29, documented unreachable)
+- **Dependencies:** —
+
+**Description & resolution.**  The monster attack runs at `0x15DF8` but aborts at
+`0x15E1F` unless the acting 12-byte row's byte `+0x16` (which aliases the *next*
+row's `+0x0a` HP low byte) is `0xFF`.  Rows are built with HP a multiple of 8, so
+only a damaged row whose HP lands exactly on 255 opens the gate; the shipped
+8/16-HP Mercenary never does (trace + `LOF_CAP`).  The rest of the path
+(`0x15E1F..0x1626x`: equipment-slot scans, the `0x1299e` spell branch, the melee
+loop) is unreachable in shipped data and has no DOSBox oracle, so it is traced in
+`docs/notes-b.md` but **not** ported — a guessed formula would violate Rule 1.
+`monster_attack_gate()` reproduces the gate; `P`/`B` (which need a monster hit to
+damage a party member's shield/weapon) therefore stay blank, pinned by
+`combat_test::test_round` ("P/B columns stay blank").

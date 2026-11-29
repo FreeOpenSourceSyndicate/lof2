@@ -4,6 +4,7 @@
 // record layout and field decoding.  When the game data is present it also
 // checks the real SYST/SPEC0 and ROST/ROST files against known values.
 #include "char.h"
+#include "combat.h"
 #include "data.h"
 
 #include <cassert>
@@ -1812,11 +1813,44 @@ static void test_spell_slots() {
     c.raw[kCharSkill142 + 5] = 8;
     auto s = spell_slots(c);
     assert(s.size() == 2);
-    assert(s[0].index == 80 && s[0].charges == 10);
-    assert(s[1].index == 1 && s[1].charges == 8);
+    assert(s[0].slot == 0 && s[0].index == 80 && s[0].charges == 10);
+    assert(s[1].slot == 2 && s[1].index == 1 && s[1].charges == 8);
     // The stored charge count matches the spell record's byte 9 for Healing I.
     const SpellRecord* h = spell_by_index(80);
     assert(h && h->data[9] == 10 && h->data[kSpellEffectByte] == 15);
+}
+
+static void test_spell_slot_helpers() {
+    // Physical-slot addressing (image 0x12A1E reads +0x142 + 2*slot) and the
+    // "(P)erform magic" target kind (image 0x19646/0x19698/0x19775).
+    SaveChar c{};
+    c.raw[kCharSkill142 + 0] = 0;    // slot 0 empty
+    c.raw[kCharSkill142 + 2] = 0;
+    c.raw[kCharSkill142 + 4] = 92;   // slot 2: Healing II
+    c.raw[kCharSkill142 + 5] = 5;
+    assert(spell_index_at_slot(c, 2) == 92);
+    assert(spell_index_at_slot(c, 0) == 0);
+    assert(spell_index_at_slot(c, 4) == 0);   // out of range
+    assert(spell_slot_of_index(c, 92) == 2);
+    assert(spell_slot_of_index(c, 80) == -1);
+    assert(spell_slot_of_index(c, 0) == -1);
+
+    // Real spell flags: Light (2) and Word of weakening (10) are self-directed
+    // (0x02 / 0x10); Healing I (80) and Enchant weapon (60) ask for a target
+    // (0x04 / 0x01); Word of sleep (5, 0x08) and Magic arrow (3, 0x20) take the
+    // 0x18cea selector path.
+    assert(spell_by_index(2)->data[0] == 2);
+    assert(spell_target_kind(2) == SpellTargetKind::Self);
+    assert(spell_by_index(10)->data[0] == 16);
+    assert(spell_target_kind(10) == SpellTargetKind::Self);
+    assert(spell_by_index(80)->data[0] == 4);
+    assert(spell_target_kind(80) == SpellTargetKind::Target);
+    assert(spell_by_index(60)->data[0] == 1);
+    assert(spell_target_kind(60) == SpellTargetKind::Target);
+    assert(spell_by_index(5)->data[0] == 8);
+    assert(spell_target_kind(5) == SpellTargetKind::Other);
+    assert(spell_by_index(3)->data[0] == 32);
+    assert(spell_target_kind(3) == SpellTargetKind::Other);
 }
 
 static void test_consume_spell_slot() {
@@ -1865,25 +1899,85 @@ static void test_spell_memorisation() {
 }
 
 static void test_level_up() {
-    // Level-up (image 0x9144..0x96E6): level++, HP cur/max += gain, and the
-    // four capped-100 skill-value bytes (+0x30/32/34/36).  It does NOT touch the
-    // attribute bytes +0x45/+0x46/+0x48 (Str/Dex/Wis) — those are unchanged.
+    // Level-up routine (image 0x9144..0x99F7), fully traced (docs/notes-b.md):
+    //  1. level +0x17 += 1; HP cur/max += rand(10)+1;
+    //  2. two ability picks per level: rand(9) -> index, re-roll while
+    //     table[profession*9+idx]==0 (ds:0x9c2), then the cs jump table at
+    //     image 0x933A dispatches to handler idx, and the nine handlers fall
+    //     through so skills idx..8 each +1 (capped 100);
+    //  3. when the new level is a multiple of 3, rand(4) grants one attribute
+    //     (Con/Str/Dex/Wis) +1 capped 19.
+    // The CombatRng seed-1 stream is 41,18467,6334,... and below(n) = r % n.
+    const int kSkillOff[9] = {0x25, 0x27, 0x28, 0x2b, 0x2d, 0x30, 0x32, 0x34, 0x36};
+
+    // --- Warrior (prof 0): table {.,1,1} -> picks idx 1 then 2 (seed 1).
+    CombatRng rng;
+    rng.seed = 1;
     SaveChar c{};
-    c.raw[0x17] = 3;                       // level
+    c.raw[kCharProf1b] = 0;
+    c.raw[kCharLevel17] = 1;
     c.raw[0x22] = 10; c.raw[0x23] = 0;     // hp cur = 10
     c.raw[0x20] = 20; c.raw[0x21] = 0;     // hp max = 20
-    c.raw[0x30] = 5; c.raw[0x32] = 0x64; c.raw[0x34] = 5; c.raw[0x36] = 5;
-    c.raw[0x45] = 18;                      // Str
-    c.raw[0x46] = 19;                      // Dex
-    c.raw[0x48] = 10;                      // Wis
-    LevelUpResult lr = level_up(c, 5);
-    assert(lr.new_level == 4);
-    assert((c.raw[0x22] | (c.raw[0x23] << 8)) == 15);  // hp cur 10 + 5
-    assert((c.raw[0x20] | (c.raw[0x21] << 8)) == 25);  // hp max 20 + 5
-    assert(c.raw[0x30] == 6 && c.raw[0x32] == 0x64 && c.raw[0x34] == 6 &&
-           c.raw[0x36] == 6);              // +0x32 stays capped at 0x64
-    assert(c.raw[0x45] == 18 && c.raw[0x46] == 19 && c.raw[0x48] == 10);
-    assert(lr.improved.size() == 3);       // +0x30, +0x34, +0x36 (0x32 capped)
+    const uint8_t kStart[9] = {10, 20, 30, 40, 50, 60, 70, 80, 90};
+    for (int n = 0; n < 9; n++) c.raw[kSkillOff[n]] = kStart[n];
+    c.raw[kCharCon44] = 11; c.raw[kCharStr45] = 12;
+    c.raw[kCharDex46] = 13; c.raw[kCharWis48] = 14;
+    LevelUpResult lr = level_up(c, 5, &rng);
+    assert(lr.new_level == 2);
+    assert(lr.hp_gain == 2);               // 41 % 10 + 1
+    assert((c.raw[0x22] | (c.raw[0x23] << 8)) == 12);  // hp cur 10 + 2
+    assert((c.raw[0x20] | (c.raw[0x21] << 8)) == 22);  // hp max 20 + 2
+    assert(lr.improved.size() == 2);
+    assert(lr.improved[0] == "Attack" && lr.improved[1] == "Defence");
+    // Cascade: the idx-1 pick rises Attack..Lock picking, the idx-2 pick rises
+    // Defence..Lock picking, so Negotiating is untouched, Attack gains 1 and
+    // every Defence-and-up byte gains 2.
+    assert(c.raw[0x25] == 10);             // Negotiating: not learnable by prof 0
+    assert(c.raw[0x27] == 21);             // Attack: 20 + 1
+    assert(c.raw[0x28] == 32);             // Defence: 30 + 2
+    assert(c.raw[0x2b] == 42);             // Concentration: 40 + 2
+    assert(c.raw[0x2d] == 52);             // Pick-pocketing
+    assert(c.raw[0x30] == 62);             // Stalking
+    assert(c.raw[0x32] == 72);             // Trap detecting
+    assert(c.raw[0x34] == 82);             // Trap disarming
+    assert(c.raw[0x36] == 92);             // Lock picking
+    assert(lr.skill_gain[0] == 0 && lr.skill_gain[1] == 1 && lr.skill_gain[2] == 2 &&
+           lr.skill_gain[8] == 2);
+    // New level 2 is not a multiple of 3: no attribute gain.
+    assert(c.raw[kCharCon44] == 11 && c.raw[kCharStr45] == 12 &&
+           c.raw[kCharDex46] == 13 && c.raw[kCharWis48] == 14);
+
+    // --- Priest (prof 5): table {.,.,.,1,...} -> both picks idx 3; the capped
+    // Trap-detecting byte stays 100 while Concentration-and-up rise by 2.
+    CombatRng rng2;
+    rng2.seed = 1;
+    SaveChar d{};
+    d.raw[kCharProf1b] = 5;
+    d.raw[kCharLevel17] = 1;
+    d.raw[0x2b] = 0; d.raw[0x2d] = 0; d.raw[0x30] = 0;
+    d.raw[0x32] = 0x64; d.raw[0x34] = 0; d.raw[0x36] = 0;
+    LevelUpResult ld = level_up(d, 5, &rng2);
+    assert(ld.improved.size() == 2);
+    assert(ld.improved[0] == "Concentration" && ld.improved[1] == "Concentration");
+    assert(d.raw[0x2b] == 2 && d.raw[0x2d] == 2 && d.raw[0x30] == 2);
+    assert(d.raw[0x32] == 0x64);           // capped at 100, not incremented
+    assert(d.raw[0x34] == 2 && d.raw[0x36] == 2);
+
+    // --- New level 2 -> 3 (multiple of 3): rand(4) selects Con in the seed-1
+    // stream (after the HP roll and both idx-3 picks it yields selector 0).
+    CombatRng rng3;
+    rng3.seed = 1;
+    SaveChar e{};
+    e.raw[kCharProf1b] = 5;
+    e.raw[kCharLevel17] = 2;
+    e.raw[kCharCon44] = 10; e.raw[kCharStr45] = 12;
+    e.raw[kCharDex46] = 13; e.raw[kCharWis48] = 14;
+    LevelUpResult le = level_up(e, 5, &rng3);
+    assert(le.new_level == 3);
+    assert(e.raw[kCharCon44] == 11);       // Condition improves!
+    assert(e.raw[kCharStr45] == 12 && e.raw[kCharDex46] == 13 &&
+           e.raw[kCharWis48] == 14);
+    assert(le.improved.size() == 3 && le.improved.back() == "Condition");
 
     // Derived-stat recompute (image 0x96F7..0x9901), verified vs every shipped
     // character's magic max (+0x68) and weight max (+0x64).
@@ -2088,6 +2182,7 @@ int main(int argc, char** argv) {
     test_use_item();
     test_apply_spell_effect();
     test_spell_slots();
+    test_spell_slot_helpers();
     test_consume_spell_slot();
     test_spell_memorisation();
     test_learn_spells();

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "combat.h"
 #include "data.h"
 
 namespace lofport {
@@ -673,9 +674,31 @@ std::vector<SpellSlot> spell_slots(const SaveChar& c) {
     for (int n = 0; n < 4; n++) {
         int idx = c.raw[kCharSkill142 + 2 * n];
         if (idx == 0) continue;
-        out.push_back({idx, c.raw[kCharSkill142 + 2 * n + 1]});
+        out.push_back({n, idx, c.raw[kCharSkill142 + 2 * n + 1]});
     }
     return out;
+}
+
+int spell_index_at_slot(const SaveChar& c, int slot) {
+    if (slot < 0 || slot > 3) return 0;
+    return c.raw[kCharSkill142 + 2 * slot];
+}
+
+int spell_slot_of_index(const SaveChar& c, int spell_index) {
+    if (spell_index == 0) return -1;
+    for (int s = 0; s < 4; s++)
+        if (c.raw[kCharSkill142 + 2 * s] == spell_index) return s;
+    return -1;
+}
+
+SpellTargetKind spell_target_kind(int spell_index) {
+    const SpellRecord* sp = spell_by_index(spell_index);
+    if (!sp) return SpellTargetKind::Other;
+    uint8_t f = sp->data[0];
+    if (f & 0x02) return SpellTargetKind::Self;
+    if (f & (0x01 | 0x04)) return SpellTargetKind::Target;
+    if (f & 0x10) return SpellTargetKind::Self;
+    return SpellTargetKind::Other;
 }
 
 void consume_spell_slot(SaveChar& c, int slot) {
@@ -832,7 +855,32 @@ void recompute_derived_stats(SaveChar& c) {
     }
 }
 
-LevelUpResult level_up(SaveChar& c, int hp_gain) {
+LevelUpResult level_up(SaveChar& c, int hp_gain, CombatRng* rng) {
+    // The engine's training ability table: the nine ability names
+    // ([0xaf6e]:0xb28 far-pointer list at ds:0x42..0xae), the skill byte each
+    // one's handler increments (image 0x91C6+0x29n), and the per-profession
+    // availability matrix (ds:0x9c2, image 0x3D1E2, 12 rows x 9; 0 means the
+    // profession cannot roll that ability — the loop re-rolls on 0).
+    static const char* const kAbilityName[9] = {
+        "Negotiating",     "Attack",          "Defence",
+        "Concentration",   "Pick-pocketing",  "Stalking",
+        "Trap detecting",  "Trap disarming",  "Lock picking",
+    };
+    static const uint8_t kAbilitySkill[9] = {
+        kCharSkillNegotiating25, kCharSkillAttack27,     kCharSkillDefence28,
+        kCharSkillConcentration2b, kCharSkillPickpocket2d, kCharSkillStalking30,
+        kCharSkillTrapDetect32,  kCharSkillTrapDisarm34, kCharSkillLockpick36,
+    };
+    static const uint8_t kLearnable[12][9] = {
+        {0,1,1,0,0,0,0,0,0}, {0,1,1,0,0,0,1,0,0}, {0,0,1,0,1,1,1,1,1},
+        {0,1,0,0,0,0,0,0,0}, {0,1,0,0,0,0,1,0,0}, {0,0,0,1,0,0,0,0,0},
+        {0,0,0,1,0,0,0,0,0}, {0,0,0,1,0,0,0,0,0}, {0,0,1,1,0,0,0,0,0},
+        {0,1,1,0,0,0,0,0,0}, {0,0,0,1,0,0,0,0,0}, {0,1,1,0,1,0,1,1,0},
+    };
+
+    CombatRng local_rng;
+    CombatRng& R = rng ? *rng : local_rng;
+
     LevelUpResult res;
     uint8_t* r = c.raw.data();
     auto add_word = [](uint8_t* p, int v) {
@@ -841,27 +889,54 @@ LevelUpResult level_up(SaveChar& c, int hp_gain) {
         p[0] = (uint8_t)(w & 0xff);
         p[1] = (uint8_t)((w >> 8) & 0xff);
     };
-    r[0x17]++;
-    res.new_level = r[0x17];
-    res.hp_gain = hp_gain;
-    add_word(&r[0x22], hp_gain);   // current HP (+0x22)
-    add_word(&r[0x20], hp_gain);   // max HP (+0x20)
-    // The routine (image 0x9144..0x96E6) then increments the four capped-100
-    // skill-value bytes at +0x30/+0x32/+0x34/+0x36 (each `cmp ...,0x64; inc`).
-    // It never writes the attribute bytes +0x45/+0x46/+0x48, so Str/Dex/Wis are
-    // NOT gained on level-up (the earlier port incremented them — that was a
-    // misreading; the House of Trades *messages* name the skills, which come
-    // from a higher display layer, not this routine).
-    static const int kSkillOff[4] = {0x30, 0x32, 0x34, 0x36};
-    for (int n = 0; n < 4; n++) {
-        int off = kSkillOff[n];
-        if (r[off] < 0x64) {
-            r[off]++;
-            char label[16];
-            std::snprintf(label, sizeof label, "skill+0x%02x", off);
-            res.improved.push_back(label);
+    r[kCharLevel17]++;
+    res.new_level = r[kCharLevel17];
+
+    // 0x9164: the HP gain is rand(10)+1, added to current and max HP.  Always
+    // consume the roll so the stream matches the engine; a null rng keeps the
+    // caller's explicit hp_gain (the CLI's roll).
+    int roll = R.below(10) + 1;
+    int gain = rng ? roll : hp_gain;
+    res.hp_gain = gain;
+    add_word(&r[kCharHpCur22], gain);
+    add_word(&r[kCharHpMax20], gain);
+
+    // 0x9354..0x945E: exactly two ability picks per level ([bp-0x14] loops 0,1).
+    int prof = r[kCharProf1b];
+    for (int pick = 0; pick < 2; ++pick) {
+        if (prof >= 12) break;  // no shipped trainable character is prof >= 12;
+                                // the engine would index past the table
+        int idx;
+        do {
+            idx = R.below(9);
+        } while (kLearnable[prof][idx] == 0);
+        res.improved.push_back(kAbilityName[idx]);
+        // The cs jump table (image 0x933A) dispatches to handler `idx`; the
+        // handlers fall through, so skills idx..8 each get +1 (capped at 100).
+        for (int j = idx; j < 9; ++j) {
+            uint8_t& b = r[kAbilitySkill[j]];
+            if (b < 0x64) {
+                b++;
+                res.skill_gain[j]++;
+            }
         }
     }
+
+    // 0x9489: only when the new level is a multiple of 3, rand(4) selects one
+    // attribute; it rises by 1, capped at 0x13 (19).
+    if (res.new_level % 3 == 0) {
+        static const uint8_t kAttrOff[4] = {kCharCon44, kCharStr45, kCharDex46,
+                                            kCharWis48};
+        static const char* const kAttrName[4] = {"Condition", "Strength",
+                                                 "Dexterity", "Wisdom"};
+        int sel = R.below(4);
+        uint8_t off = kAttrOff[sel];
+        if (r[off] < 0x13) {
+            r[off]++;
+            res.improved.push_back(kAttrName[sel]);
+        }
+    }
+
     recompute_derived_stats(c);
     return res;
 }
@@ -881,7 +956,8 @@ uint32_t training_xp_needed(uint8_t profession, int level) {
     return training_cost(profession) << (level - 1);
 }
 
-TrainResult train_character(SaveGame& sg, int char_idx, int payer_idx, int hp_gain) {
+TrainResult train_character(SaveGame& sg, int char_idx, int payer_idx, int hp_gain,
+                            CombatRng* rng) {
     TrainResult res;
     if (char_idx < 0 || char_idx >= (int)sg.chars.size()) return res;
     SaveChar& c = sg.chars[char_idx];
@@ -897,7 +973,7 @@ TrainResult train_character(SaveGame& sg, int char_idx, int payer_idx, int hp_ga
     SaveChar& payer = (payer_idx >= 0 && payer_idx < (int)sg.chars.size())
                           ? sg.chars[payer_idx] : c;
     if (!pay_gold(payer, (int)res.gold_cost)) { res.gold_short = true; return res; }
-    res.level = level_up(c, hp_gain);   // XP is not deducted (cumulative gate)
+    res.level = level_up(c, hp_gain, rng);  // XP is not deducted (cumulative gate)
     res.ok = true;
     return res;
 }

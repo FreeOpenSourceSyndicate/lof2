@@ -2,14 +2,15 @@
 
 namespace lofport {
 
-int CombatRng::rand15() {
-    seed = seed * 0x343FDu + 0x269EC3u;
-    return (int)((seed >> 16) & 0x7FFFu);
-}
+int chosen_target(const SaveChar& c) { return c.raw[0x0d]; }
 
-int CombatRng::below(int n) {
-    if (n <= 0) return 0;
-    return rand15() % n;
+int chosen_spell_index(const SaveChar& c) { return c.raw[0x0e]; }
+
+bool monster_attack_gate(const MonsterGateInput& g) {
+    if (g.target_status_1f == 7) return false;                 // 0x15E15
+    if ((g.acting_row_byte_16 & 0xff) != 0xff) return false;    // 0x15E1F
+    if ((g.instance_106 | g.instance_108) != 0) return false;   // 0x15E3A
+    return true;
 }
 
 int xp_per_damage(int combat_record_2c) {
