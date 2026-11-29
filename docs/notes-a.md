@@ -4069,3 +4069,35 @@ the **non-D5 (tileset D3) pixel confirmation** the earlier blocker item wanted.
 The Siegurd (21,18)N capture was discarded: it had 61 encounter-colour pixels
 (roaming monsters still reached it before the shot), proving the mine is *mostly*
 but not *perfectly* monster-free — capture quickly after load.
+
+### Round 63a (correction) — the green-pixel "encounter" test was WRONG; both Siegurd Mine captures are clean
+
+Round 63 discarded the Siegurd (21,18)N Mine capture as "61 encounter-colour
+pixels — monsters reached it". **That was a mistake.** The green index-10
+`(85,255,85)` pixel count is **not** a monster indicator:
+
+- the play HUD carries a **green serpent emblem** in *every* screen (it is in
+  the known-good wilderness oracle `ref/oracle/play.png`, and in the "clean"
+  Mine Joanna capture too — 373 bright-green px in the wilderness *viewport*
+  from trees);
+- the Mine **wall art itself** has small green specks (the 61 px are scattered
+  on the stone wall, not a sprite);
+- a genuine door `EGA/D5/DP014` uses index 10 as well (already noted in the
+  Round 59 addendum: "the palette is only a hint").
+
+The correct test is the **right-panel text**, as the Round 59 addendum says.
+OCR/read of the Siegurd (21,18)N status box: **"The Mines / Direction ?? /
+Time of day ?? / Spirits Alarming / Rations 162"** — no "You are surprised by"
+/ "What will you do?" combat prompt, and the viewport is a clean timbered room
+(red/brown beams, grey stone, black doorway).  Same for (21,15)N.  So **all
+three Mine captures (Joanna + two Siegurd) are genuine, monster-free dungeon
+views** — exactly as the owner reported ("let it run a long time without any
+encounter").  The mine's red/brown wall palette is *not* an encounter signal.
+
+Both Siegurd oracles are now committed (`ref/oracle/dungeon_mine_siegurd_2115N.png`,
+`..._2118N.png`) with `mine-2115N` / `mine-2118N` test rows.  They are **partial**
+matches (67.2% / 60.6%): the residue is **misplaced near pieces** — for the
+N-facing poses the port draws the near doorway on the *opposite* side and an
+extra vertical post the oracle omits.  That is the masked-blitter / near-piece
+dispatch (still open, BLK-A005), not a door or base error.  Floors record the
+current state so the blitter work is measured; they do not bless the view.

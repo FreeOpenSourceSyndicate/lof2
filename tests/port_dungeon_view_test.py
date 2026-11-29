@@ -55,6 +55,10 @@ NORTH_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_north.png")
 ROOM_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_slot1_room.png")
 MINE_ORACLE = os.path.join(ROOT, "ref", "oracle", "dungeon_mine_joanna.png")
 MINE_SAVE = os.path.join(ROOT, "saves", "dng43-Joanna-85377b06.sav")
+MINE_ORACLE_2115N = os.path.join(ROOT, "ref", "oracle", "dungeon_mine_siegurd_2115N.png")
+MINE_ORACLE_2118N = os.path.join(ROOT, "ref", "oracle", "dungeon_mine_siegurd_2118N.png")
+MINE_SAVE_2115N = os.path.join(ROOT, "saves", "dng43-Siegurd-22325ec7.sav")
+MINE_SAVE_2118N = os.path.join(ROOT, "saves", "dng43-Siegurd-da55561c.sav")
 
 # Viewport window (matches kViewportX/Y/W/H in port/dungeon.h).
 VX, VY, VW, VH = 10, 11, 120, 119
@@ -180,6 +184,21 @@ def main() -> int:
         walk_save(MINE_SAVE, "/tmp/port_dungeon_mine.png")
         check("mine", match("/tmp/port_dungeon_mine.png", MINE_ORACLE), 0.80,
               ", see-through doorway (tiler)")
+
+    # Two more Mine poses (facing N), genuine monster-free views (status box
+    # reads "The Mines / Direction ?? / Spirits / Rations" - no combat prompt).
+    # PARTIAL matches: the residue is misplaced NEAR pieces (an extra vertical
+    # post / the near doorway drawn on the opposite side for N-facing poses) -
+    # the masked-blitter / near-piece dispatch, still open (BLK-A005).  Floors
+    # record the current state so the blitter work is measured, not to bless it.
+    if os.path.exists(MINE_ORACLE_2115N) and os.path.exists(MINE_SAVE_2115N):
+        walk_save(MINE_SAVE_2115N, "/tmp/port_dungeon_mine1.png")
+        check("mine-2115N", match("/tmp/port_dungeon_mine1.png", MINE_ORACLE_2115N),
+              0.65, ", partial (near-piece residue)")
+    if os.path.exists(MINE_ORACLE_2118N) and os.path.exists(MINE_SAVE_2118N):
+        walk_save(MINE_SAVE_2118N, "/tmp/port_dungeon_mine2.png")
+        check("mine-2118N", match("/tmp/port_dungeon_mine2.png", MINE_ORACLE_2118N),
+              0.60, ", partial (near-piece residue)")
 
     return rc
 

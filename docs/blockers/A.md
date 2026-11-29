@@ -1452,3 +1452,15 @@ pieces (an orange mid-height side band, extra posts).  Its per-row mask pointer
 (`cs:[0x37a]`/bp) was never captured; capturing it needs new `src/` emulator
 instrumentation (maintainer's lane).  The door/base/tileset logic is otherwise
 correct across D3 and D5.
+
+**Round 63a correction — all three Mine captures are clean.**  The green
+index-10 "encounter" test is invalid: green appears in the HUD serpent emblem
+(in *every* play screen, incl. the known-good wilderness oracle), in the mine
+wall specks, and in the genuine door DP014.  The real test is the right-panel
+text — both Siegurd status boxes read "The Mines / Direction ?? / Spirits
+Alarming / Rations 162" with no combat prompt, so (21,15)N and (21,18)N are
+genuine monster-free views.  Committed as `dungeon_mine_siegurd_2115N.png` /
+`_2118N.png` with `mine-2115N`/`mine-2118N` rows.  Current partial scores
+67.2% / 60.6%: the residue is **misplaced near pieces for N-facing poses** (the
+near doorway is drawn on the opposite side; an extra vertical post).  That is
+the masked-blitter / near-piece dispatch, not the door/base rule.
