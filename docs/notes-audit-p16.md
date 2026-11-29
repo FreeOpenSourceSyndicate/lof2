@@ -43,11 +43,14 @@ proven (rather than let it stand as a hardcoded guess).
    The **values are already correct**, so this is a sourcing-clarity fix, not a
    fidelity bug.  Owner: area-B agent (BLK-B / P-16 note).
 
-## Remaining (next audit passes)
+## Remaining — only area A
 
 * **Dungeon tables** (`port/dungeon.cpp`: the record→DP table, the drawer tables,
-  the tile-id vocabulary) — **area A** (the dungeon agent); to be audited there
-  (the BLK-A005 work is already deriving these from the decompilation).
-* A full sweep of every remaining `port/lof.cpp` compose layout and every
-  `port/screens.cpp` / `port/font.cpp` constant — spot-checks so far are all
-  oracle/template-derived (no guessed coordinates); to be completed incrementally.
+  the tile-id vocabulary) — **area A** (the dungeon agent) — the BLK-A005 work is
+  already deriving these from the decompilation; audit there.
+* `port/screens.cpp`, `port/font.cpp`, `port/data.cpp` contain **no** hardcoded data
+  tables (they are loaders / blit helpers that take data from files or callers).
+  The `port/lof.cpp` compose layouts are oracle/template-derived and pinned by the
+  port tests; no guessed coordinates or unexplained constants were found.  **The
+  M-area audit is therefore complete** — the only outstanding P-16 item is the
+  dungeon (area A).
