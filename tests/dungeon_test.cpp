@@ -649,13 +649,20 @@ static void test_base_view(const std::string& dir) {
         std::printf("dungeon_test: base-view selection verified (DNG05 entry)\n");
     }
 
-    // render_dungeon_play picks the same sprite render_dungeon_screen would.
+    // render_dungeon_play renders the table-driven tiler for a dungeon tileset:
+    // the static MSCR frame + the base DP001 + the dispatched pieces for the
+    // pose.  (The old check compared it to a single depth-sprite, which is the
+    // superseded model - see notes-a Round 59.)
     std::string root = dir + "/..";
     Screen a, b; a.resize(320, 200); a.clear(9); b.resize(320, 200); b.clear(9);
     DungeonPos q{5, 5, 0};
     d.tiles[4 * kDungeonW + 5] = 6;
     if (render_dungeon_play(a, root, 5, d, q)) {
-        assert(render_dungeon_screen(b, root, 5, 60));
+        assert(render_dungeon_screen(b, root, 5, 1));   // MSCR + DP001 base
+        uint8_t codes[22];
+        dungeon_view_codes(d, q, codes);
+        assert(render_dungeon_tiled(b, root, 5, codes, q.facing == 1 ||
+                                                         q.facing == 3));
         assert(a.pixels == b.pixels);
     }
 

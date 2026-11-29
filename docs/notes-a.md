@@ -1,3 +1,5 @@
+CLAIM 2026-11-29 dungeon-view agent: BLK-A005 dungeon first-person view renderer (post-step/corner composite)
+
 # notes-a.md — Agent A (dungeons)
 
 CLAIM: Workstream A — decode `DNGS/DNGnn` (29 files) and render a walkable map.
@@ -3815,3 +3817,83 @@ the right slot geometry to implement this.
 The answer model (`classify_answer` and friends in `port/char.{h,cpp}`) is the
 piece in front of it: only a *match* reaches the type switch, so the join runs
 only when the player answers "Y".
+
+## Round 59 (2026-11-29, work/dungeon-view) — BLK-A005: the "moved"/"forward" oracles are ENCOUNTER screens
+
+This corrects the premise the whole post-step-view effort was built on.
+
+**Finding.** `ref/oracle/dungeon_slot1_moved.png` and
+`ref/oracle/dungeon_slot1_forward.png` are NOT dungeon first-person views.
+Both show a **monster sprite inside the viewport** and the combat prompt in the
+right panel ("You are surprised by:" then "2" in `_forward`, "6 Lizard warriors
+(Rnk 1)" then "What will you do? (A)ttack ..." in `_moved`). They are the
+engine's **encounter screen**, i.e. the same composition as
+`tests/port_encounter_test.py` (monster = the `SYST/NSC` record's `+0x48`
+art). `_moved` matched `EGA/CHAR2/CH25` at 0.999 *because `CH25` is the
+lizard-warrior encounter sprite*, not because it is a first-person view. The
+colour histograms agree: both captures carry bright-green `(85,255,85)` and
+red `(170,0,0)` monster pixels, absent from the grey-only spawn view
+`dungeon_slot1.png`.
+
+Consequence: the earlier "best reconstruction 0.44 / not converging / PARK"
+was the table-driven tiler being **graded against an encounter screen**. It is
+the wrong target; a dungeon-view renderer can never (and should never) match it.
+
+**Genuine dungeon views (fresh DOSBox, D5/Temple save slot 1, DNG05 (17,3)).**
+Captured with `tools/capture_dosbox.sh`-style DOSBox runs; the turn/step frames
+are byte-for-byte reproducible across two runs (window 1.0000). The party route
+(spawn facing S): turn left -> E, turn left -> N, step -> the dungeon-exit
+prompt. The genuine view at each pose:
+
+| pose | oracle | what the engine draws |
+|------|--------|-----------------------|
+| spawn, facing S | `dungeon_slot1.png` (already committed) | `EGA/D5/DP001` + pieces (0.952 single-sprite; tiler 0.988) |
+| facing E (1 left) | `dungeon_slot1_east.png` (new) | **composite**: open corridor + doorway, best single sprite `DP001` only 0.706 -> the tiler scores **0.928** |
+| facing N (2 left) | `dungeon_slot1_north.png` (new) | **single pre-rendered sprite `EGA/D5/DP014`** (a diamond-pattern door) at **0.997**; tiler only 0.59 |
+| step N (through the door) | (not a view) | `EGA/CHAR2/CH74` + "Behind this door, the wilderness begins ... (Yes/No)?" — the **dungeon-exit prompt**, 1.0000 |
+
+So the engine is a **hybrid**: open corridors are the table-driven tiler
+composite; face-on wall/door views are a single pre-rendered `DPnnn` sprite
+(`DP001` straight, `DP014` door). Selecting which is the undecoded "view-code"
+pass (the base is always record 3 = `0x730a`, **base id constant 3 across all
+four facings** — verified by an `LOF_TRACE_IP=13D24` save-facing sweep — so the
+selection is the pose-dependent *image* loaded into record 3, not a base id).
+
+**Correction to the depth-sprite model.** The old `dungeon_view_for` drew
+`CHAR2/CH40` at depth 2 and `CHAR2/CH25` at depth >=3 — **encounter sprites**,
+not dungeon views. Measured against the genuine turned views they score
+**0.112 (E)** and **0.039 (N)**. They were only ever "verified" against the
+encounter capture. The table-driven tiler scores **0.928 (E)** and **0.590 (N)**
+on the same poses — a strict improvement on every measured pose (spawn 0.95 ->
+0.99, E 0.11 -> 0.93, N 0.04 -> 0.59).
+
+**What shipped.** `port/dungeon.cpp` gains `render_dungeon_first_person`:
+D1..D9 -> `dungeon_view_codes` + `render_dungeon_tiled` (pieces clipped to the
+viewport window, fixing a spill past x=130); D0 -> the existing outdoor sprite
+composite. `render_dungeon_play_view` (kept stable, used by `--walk` and the
+`--ui` play loop) now delegates to it. Regression: `tests/port_dungeon_view_test.py`
+grades against the three genuine oracles (spawn/east/north) and no longer uses
+the encounter captures.
+
+**Remaining (BLK-A005).** (a) the view-code pass that chooses the single face
+sprite `DP001`/`DP014`/... (north 0.59 -> 0.997); (b) the far-row/slot-0
+dispatch for the last 4.7% on open corridors. Both need the record-3 image
+selection decode or DOSBox-X's live debugger, as previously noted — but the
+target is now pinned correctly.
+
+### Round 59 addendum — capture hygiene (random encounters)
+
+Why the oracles were wrong, so it does not recur: dungeons have roaming
+monsters that attack after enough time, and the encounter screen reuses the same
+HUD chrome with the monster sprite in the viewport and a combat prompt in the
+right panel.  A slow/long capture therefore silently records a combat screen,
+not the dungeon view.  Rules for every future oracle capture: **snap immediately**
+after the view changes (small `--post`/key gaps); **capture twice and require the
+viewport window byte-identical** (a random encounter is non-deterministic, so
+byte-identical across two runs proves it is clean); and **visually confirm the
+right panel has no combat prompt**.  A little light green (index 10) is fine —
+`EGA/D5/DP014` (a genuine door) uses it — so the palette is only a hint.  Full
+write-up: `ref/oracle/README.md` "⚠ Random encounters silently replace a dungeon
+view".  None of the three committed oracles (`dungeon_slot1.png`, `_east.png`,
+`_north.png`) is contaminated: all three reproduce byte-for-byte across two
+independent sessions.
