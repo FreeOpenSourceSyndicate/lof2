@@ -734,7 +734,7 @@ Verified against the DOSBox oracle (`ref/oracle/`):
 
 * Loading slot 1 lands in **"The Temple"** with the party list on the left and a
   *flat grey wall* (index 7) filling the viewport until the party turns/moves —
-  the viewport is a depth-marched sprite blit (see the viewport section below),
+  the viewport is a tiler/face-sprite hybrid (corrected 2026-11-29 — see the viewport section below),
   not a full-screen asset.
 * The status fields read `Direction`, `Time of day`, `Spirits`, `Rations`
   (e.g. `Spirits Good`, `Rations 19`).
@@ -751,7 +751,30 @@ Verified against the DOSBox oracle (`ref/oracle/`):
   Midnight/Satisfactory because the clock and morale drift after a save).
   Fields: `SaveGame::time_of_day`/`morale`, `kSaveTimeOfDay`/`kSaveMorale`.
 
-### First-person viewport — depth-marched single-sprite blit (2026-11-17)
+### First-person viewport — HYBRID tiler + face sprite (**corrected 2026-11-29; the paragraphs below are SUPERSEDED/historical**)
+
+**CORRECTION (2026-11-29, PR #161, see `docs/notes-a.md` Round 59).** The
+"moved/forward oracles" the depth-sprite model below was graded against
+(`ref/oracle/dungeon_slot1_moved.png`, `dungeon_slot1_forward.png`) were
+**encounter screens**, not dungeon views — random dungeon monsters spawned during
+a slow capture, and the encounter reuses the same HUD chrome (monster sprite in
+the viewport + a combat prompt in the right panel).  `CH25` was a lizard-warrior
+*encounter* sprite, not a "depth >= 3" marker; the old "single-sprite, 1.0000 vs
+moved" was measuring a combat screen.  The genuine view (fresh DOSBox, D5/Temple,
+DNG05 (17,3)) is a **hybrid**:
+- open corridor -> table-driven **tiler** (spawn S = `D5/DP001`+pieces **0.988**; East composite **0.928**);
+- face-on wall/door -> a **single pre-rendered `EGA/D5/DPnnn`** sprite (North door = `DP014`, **0.997**).
+The base is always record 3 (`0x730a`), base id constant 3; the single-vs-composite
+choice is the pose-dependent image loaded into record 3 (the undecoded *view-code*
+pass).  Renderer: `render_dungeon_first_person` (D1..D9 -> `dungeon_view_codes` +
+`render_dungeon_tiled`; D0 -> outdoor composite); `dungeon_view_for` (the old
+depth-sprite) is **superseded** (kept for its unit test + the D0 path).  Guarded by
+`tests/port_dungeon_view_test.py` (spawn/East/North).  Open: the view-code pass
+(North 0.59 -> 0.997) + the far-row dispatch.  **Capture hygiene:** snap an oracle
+immediately — a slow capture records an encounter, not a view.  *Everything below is
+the DISPROVEN model, kept for history only.*
+
+### First-person viewport — depth-marched single-sprite blit (2026-11-17) — SUPERSEDED
 
 The viewport is **not** a per-cell composite and **not** a fixed `DP001` blit:
 it is a *single pre-rendered sprite* selected by marching the column of cells
