@@ -6,6 +6,15 @@
 > notes file and which test covers which subsystem). It is **not** an assignment
 > scheme and no current task should be described in terms of a lane. Task IDs
 > are `P-n` in `docs/PLAN.md`.
+>
+> **Update 2026-11-26: fan-out is ACTIVE for one item.** The owner has started a
+> **second agent** for **area A** — **BLK-A005, the dungeon first-person view
+> renderer** — working **in parallel** with the maintainer. It owns only
+> `port/dungeon.*`, `tests/dungeon_test.cpp`, `tests/port_dungeon_view_test.py`,
+> `tools/dngs.py`, `docs/notes-a.md`, `docs/blockers/A.md`. The maintainer still
+> owns everything else and reviews/merges its PR. Brief:
+> [`HANDOFF-BLK-A005.md`](HANDOFF-BLK-A005.md); paste-in prompt:
+> [`AGENT-PROMPT-BLK-A005.md`](AGENT-PROMPT-BLK-A005.md).
 
 > **Read `docs/RULES.md` first** (the owner's standing rules + changelog),
 > `docs/GUESSWORK.md` (the guess register), and `docs/OWNER-TASKS.md` (work only
@@ -42,7 +51,11 @@ There is **one worker**: the maintainer, who may edit **any** file. It works the
 single priority queue in **`docs/PLAN.md` §2** top to bottom, in long
 uninterrupted stretches, committing and pushing after every meaningful step.
 
-### Fanning out (INACTIVE — the owner has confirmed one agent)
+### Fanning out (ACTIVE — one area-A agent on BLK-A005, 2026-11-26)
+
+*(Was inactive; now one area-A agent works BLK-A005 — the dungeon view
+renderer — in parallel. It owns the area-A files listed at the top of this file
+and in `HANDOFF-BLK-A005.md`; the maintainer owns the rest and merges its PR.)*
 
 Kept only in case the owner ever starts extra agents again. They would **not** get
 a lane — they would take **items off the same single queue**. Because two agents must never edit the same
