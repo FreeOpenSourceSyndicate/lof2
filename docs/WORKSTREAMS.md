@@ -15,6 +15,14 @@
 > owns everything else and reviews/merges its PR. Brief:
 > [`HANDOFF-BLK-A005.md`](HANDOFF-BLK-A005.md); paste-in prompt:
 > [`AGENT-PROMPT-BLK-A005.md`](AGENT-PROMPT-BLK-A005.md).
+>
+> **Update 2026-11-26 (2): fan-out is now ACTIVE for a SECOND item — area B.** A
+> **third agent** works **area B** (characters/items/combat: the level-up rework +
+> P-5/P-3/P-11), owning `port/char.*`, `port/combat.*`, `tests/{char,combat}_test.cpp`,
+> `tests/port_fight_test.py`, `tools/spec.py`, `docs/notes-b.md`,
+> `docs/blockers/B.md`. The maintainer owns area M and merges both PRs. Brief:
+> [`HANDOFF-area-b.md`](HANDOFF-area-b.md); prompt:
+> [`AGENT-PROMPT-area-b.md`](AGENT-PROMPT-area-b.md).
 
 > **Read `docs/RULES.md` first** (the owner's standing rules + changelog),
 > `docs/GUESSWORK.md` (the guess register), and `docs/OWNER-TASKS.md` (work only

@@ -65,15 +65,18 @@ yet), *spells* in combat, and *the monster's turn*; then the fidelity residue
 
 ---
 
-## 2. Prioritized task queue (maintainer's queue; area-A agent runs BLK-A005 in parallel)
+## 2. Prioritized task queue (maintainer's queue; area-A + area-B agents run in parallel)
 
-**There is one agent and one queue** — plus, since 2026-11-26, **one parallel
-area-A agent** working **BLK-A005** (the dungeon first-person view renderer) off
-this queue; see [`HANDOFF-BLK-A005.md`](HANDOFF-BLK-A005.md). While it is active,
-the **dungeon items (P-9, P-10, P-12, P-15 — all `port/dungeon.cpp`) belong to
-that agent**, so the maintainer works the non-dungeon items
-(P-4, P-7, P-6, P-5, P-3, P-2, P-11, P-13, P-16) and does not touch
-`port/dungeon.*`. The old `A-*` / `B-*` / `M-*` lane prefixes
+**There is one agent and one queue** — plus, since 2026-11-26, **two parallel
+agents**: an **area-A** agent on **BLK-A005** (dungeon view —
+[`HANDOFF-BLK-A005.md`](HANDOFF-BLK-A005.md)) and an **area-B** agent on the
+**level-up rework + P-5/P-3/P-11** ([`HANDOFF-area-b.md`](HANDOFF-area-b.md)).
+While they are active, the **dungeon items (P-9, P-10, P-12, P-15 —
+`port/dungeon.cpp`)** belong to area A, and the **char/combat items (P-3, P-5,
+P-6, P-7, P-11 — `port/char.*` / `port/combat.*`)** belong to area B. The
+maintainer works the **M-area items** (P-13, P-16, and P-4 encounter *wiring* —
+the RNG spawn roll is deferred as partly-external OT-006) and reviews/merges both
+agents. The old `A-*` / `B-*` / `M-*` lane prefixes
 are retired. Task IDs are `P-n`, assigned purely by priority; the mapping from
 lof2/M-5's numbering is given per row so its history stays readable.
 
