@@ -1511,6 +1511,7 @@ static std::vector<Combatant> build_party_combatants(const SaveGame& sg,
         k.target = chosen_target(c);   // +0x0d (PR #162: +0x0e is now the spell index, not the target)
         auto slots = spell_slots(c);
         k.spell = slots.empty() ? 0 : slots[0].index;
+        k.spell_slot = slots.empty() ? 0 : slots[0].slot;
         k.exp = (uint32_t)r[0x6c] | ((uint32_t)r[0x6d] << 8) |
                 ((uint32_t)r[0x6e] << 16) | ((uint32_t)r[0x6f] << 24);
         // The prelude's hit score, from this member's combat row and the
@@ -1806,23 +1807,40 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
                                 &play_sg);
             state = TOWN;
         } else if (state == DECISION) {
-            // A digit 1-6 selects that (present) member to cast its slot-0
-            // memorised spell this round, if it has one; pressing it again
-            // reverts to attack.  Any other key commits the round.
+            // A digit 1-6 selects that (present) member to cast.  Repeated
+            // presses cycle through the member's memorised spells (slot 0, 1, …
+            // then back to attack).  The engine casts the spell in the chosen
+            // PHYSICAL slot (char+0x142+2s, image 0x12A1E) and spends that
+            // slot's casts (+0x143+2s); the exact key scheme of the engine's
+            // spell chooser is not decoded, so this cycling is a --ui harness
+            // affordance, not a claim about the original keys.
             if (key >= '1' && key <= '6') {
                 size_t idx = (size_t)(key - '1');
-                if (idx < combat_party.size() && combat_party[idx].spell > 0) {
+                if (idx < combat_party.size() && combat_party[idx].index >= 0 &&
+                    combat_party[idx].index < (int)play_sg.chars.size()) {
                     Combatant& m = combat_party[idx];
-                    if (m.action == kActCastSpell) {
-                        m.action = kActAttack;
-                        fprintf(stderr, "lof: %s will attack\n", m.name.c_str());
-                    } else {
-                        m.action = kActCastSpell;
-                        const SpellRecord* sp = spell_by_index(m.spell);
-                        fprintf(stderr, "lof: %s will cast %s\n", m.name.c_str(),
-                                sp ? sp->name.c_str() : "?");
+                    auto slots = spell_slots(play_sg.chars[m.index]);
+                    if (!slots.empty()) {
+                        int cur = -1;
+                        if (m.action == kActCastSpell)
+                            for (int j = 0; j < (int)slots.size(); j++)
+                                if (slots[j].index == m.spell) { cur = j; break; }
+                        int next = (cur < 0) ? 0
+                                 : (cur + 1 < (int)slots.size()) ? cur + 1 : -1;
+                        if (next < 0) {
+                            m.action = kActAttack; m.spell = 0;
+                            fprintf(stderr, "lof: %s will attack\n", m.name.c_str());
+                        } else {
+                            m.action = kActCastSpell;
+                            m.spell = slots[next].index;
+                            m.spell_slot = slots[next].slot;
+                            const SpellRecord* sp = spell_by_index(m.spell);
+                            fprintf(stderr, "lof: %s will cast %s (slot %d)\n",
+                                    m.name.c_str(), sp ? sp->name.c_str() : "?",
+                                    slots[next].slot);
+                        }
+                        continue;  // don't commit; wait for another key
                     }
-                    continue;  // don't commit; wait for another key
                 }
             }
             // Any other key commits the round: resolve it, then show the table.
@@ -1840,11 +1858,12 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
                 r[0x6e] = (uint8_t)((m.exp >> 16) & 0xff);
                 r[0x6f] = (uint8_t)((m.exp >> 24) & 0xff);
                 if (m.action == kActCastSpell && m.spell > 0) {
-                    int before = play_sg.chars[m.index].raw[kCharSkill142 + 1];
-                    consume_spell_slot(play_sg.chars[m.index], 0);
+                    int cb = kCharSkill142 + 1 + 2 * m.spell_slot;
+                    int before = play_sg.chars[m.index].raw[cb];
+                    consume_spell_slot(play_sg.chars[m.index], m.spell_slot);
                     fprintf(stderr, "lof: %s cast: charges %d -> %d\n",
                             m.name.c_str(), before,
-                            play_sg.chars[m.index].raw[kCharSkill142 + 1]);
+                            play_sg.chars[m.index].raw[cb]);
                 }
                 fprintf(stderr, "lof: round end: %s hp %d exp %u\n",
                         m.name.c_str(), m.hp, m.exp);

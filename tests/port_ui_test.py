@@ -116,6 +116,30 @@ def check_cast_charges() -> int:
     return 0
 
 
+def check_cast_slot() -> int:
+    """Slot choice beyond 0: double-press cycles Lara to slot 1 (Light, 8 casts).
+
+    The engine casts the spell in the chosen PHYSICAL slot (char+0x142+2s) and
+    spends that slot's casts (+0x143+2s, image 0x12A1E).  The --ui cycling is a
+    harness affordance (the engine's exact spell-chooser keys are not decoded).
+    """
+    game4 = os.path.join(GAME, "GAMES", "GAME4")
+    if not os.path.exists(game4):
+        print("port_ui_test: SKIP cast-slot (no GAME4)")
+        return 0
+    r = subprocess.run(
+        [os.path.join(ROOT, "lof"), "--dir", GAME, "--headless", "--ui",
+         "--ui-keys", "32,32,79,67,51,13,13,67,51,51,13,81", "--save", game4,
+         "--shot", SHOT],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    err = r.stderr.decode()
+    if "will cast Light (slot 1)" not in err or "charges 8 -> 7" not in err:
+        print("port_ui_test: FAIL cast-slot (expected Light slot 1, charges 8->7)")
+        return 1
+    print("port_ui_test: cast-slot ok (double-press -> Light slot 1, charges 8->7)")
+    return 0
+
+
 def check_learn_magic() -> int:
     """The --ui House (L) learn flow: pick char -> gate -> fee -> payer -> teach.
 
@@ -229,6 +253,7 @@ def main() -> int:
 
     rc |= check_round_trip()
     rc |= check_cast_charges()
+    rc |= check_cast_slot()
     rc |= check_learn_magic()
 
     return rc
