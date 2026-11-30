@@ -67,6 +67,46 @@ Arrow keys move a first-person party:
 * down = turn 180° (no move)
 * `(C)` = asks which spell to cast
 
+**Full command set — decoded 2026-11-30 (P-17).**  The exploration input loop
+dispatches the key at **image 0x126E** (`[bp-0x16]`).  A key is read by the
+helper at 0x338A (INT 21h AH=0Bh poll, then AH=07 read; an extended key returns
+AL=0 and the scancode on the next read, then `sub al,0x3C`; letters are
+upper-cased with `and al,0xDF`).  Dispatch: `C`(0x43) → cast (0x1310, lcall
+0xd9f:0x13e4); `ax<=0x43` → `sub 0xC; jbe 0x14` → **jump table cs:0x139E**
+(extended keys, scancode−0x3C); `ax>0x43` → `sub 0x44; jbe 0x11` → **jump table
+cs:0x13D8** (letters D..U).  Handler image offset = `seg*16+off`; the command
+strings live in the ds segment at base **0x3C820** (so `ds:off` = image
+`0x3C820+off`).
+
+| key | scancode | action | handler | string it prints |
+|-----|----------|--------|---------|------------------|
+| Up     | 0x48 | step forward  | 0x2a7d:0xb24 | — |
+| Left   | 0x4B | turn left     | 0x2a7d:0xb60 | — |
+| Right  | 0x4D | turn right    | 0x2a7d:0xbb2 | — |
+| Down   | 0x50 | turn 180      | 0x2a7d:0xc04 | — |
+| End    | 0x4F | view helper   | 0x2a7d:0xc64 | — |
+| PgDn   | 0x51 | view helper   | 0x2a7d:0xce2 | — |
+| Insert | 0x52 | view helper   | 0x2a7d:0xd60 | — |
+| `C`    | —    | **Cast spell**          | 0xd9f:0x13e4  | "Who should speak out a spell (1-6)?" |
+| `D`    | —    | **Dismiss companion**   | 0x212f:0x3862 | "Who do you want to remove from the team (1-6)?" |
+| `F`    | —    | **Fix** (blacksmith)    | 0x212f:0x2cfc | "Which blacksmith should do this (1-6)?" |
+| `L`    | —    | **Lay a trap**          | 0x212f:0x28fa | "Who should lay out a trap (1-6)" |
+| `M`    | —    | **Map** (crystal ball)  | 0x2a7d:0x1722 | (scry / automap, P-19) |
+| `O`    | —    | **Open file/menu**      | 0x2a7d:0xdec  | "File / Menu Option (S)ave (L)oad (M)onitor (G)raphics (C)ontinue" |
+| `P`    | —    | **Pick lock** (thief)   | 0x212f:0x32d8 | "Which thief should do this (1-6)?" |
+| `R`    | —    | **Rest**                | 0x212f:0x3de8 | "How long should they rest? (2)/(4)/(6)/(8) periods" |
+| `S`    | —    | **Stop/Pause**          | 0x1368        | "Pause - Game stopped." |
+| `U`    | —    | **Use artefact**        | 0xd9f:0x19be  | "who should use an artefact (1-6)?" |
+
+The letter meanings here differ from the **boot menu** (where `L` = Look for a
+new character, `P` = Pick-pocket, `E` = Erase, `A` = Add); the exploration loop
+has its own table.  `E G H I J K N Q T` are no-ops in exploration.
+
+Wiring in `--ui`: movement (arrows) + `U` are wired (`walk_key` / the `USE`
+sub-state); the other commands are decoded but each needs its own sub-flow
+(cast/rest/save/map/dismiss/blacksmith/trap/lock/pause).  The `--ui` `C` key is
+a *test* affordance (opens a combat encounter), not the engine's cast.
+
 Time: **stands still in town** (except when `(R)esting` at the inn), but on the
 map it advances on its own even while idle.  When the party's mood reaches
 "bad" you cannot move ("The companions are tired and won't go on"); resting

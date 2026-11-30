@@ -677,6 +677,37 @@ of the slot (`1`..`5`, scancodes `0x02`..`0x06`); `Enter` on the dialog does
 nothing.  The load is long and its timing varies, so headless scripts must feed
 the keys adaptively (`LOF_KEYAUTO="0x18,0x02" LOF_KEYGAP=8`), not by frame.
 
+### Exploration command keys (P-17) — decoded 2026-11-30
+
+The exploration input loop dispatches the scancode at **image 0x126E**.  Keys
+are read by the helper at 0x338A (INT 21h AH=0Bh poll then AH=07 read; extended
+keys return AL=0 and the scancode on the next read, then `sub al,0x3C`; letters
+upper-cased).  `C`(0x43) -> cast; keys 0x0C..0x20 -> jump table cs:0x139E
+(extended keys); keys 0x44..0x55 -> jump table cs:0x13D8 (letters D..U).
+Handler image offset = `seg*16+off`; command strings are in the ds segment at
+base **0x3C820** (`ds:off` = image `0x3C820+off`).
+
+| key | action | handler |
+|-----|--------|---------|
+| Up/Left/Right/Down | step / turn L / turn R / turn 180 | 0x2a7d:0xb24 / 0xb60 / 0xbb2 / 0xc04 |
+| `C` | Cast spell ("Who should speak out a spell (1-6)?") | 0xd9f:0x13e4 |
+| `D` | Dismiss companion ("remove from the team") | 0x212f:0x3862 |
+| `F` | Fix (blacksmith repair) | 0x212f:0x2cfc |
+| `L` | Lay a trap | 0x212f:0x28fa |
+| `M` | Map (crystal ball scry, P-19) | 0x2a7d:0x1722 |
+| `O` | Open file/menu (save/load/monitor/graphics) | 0x2a7d:0xdec |
+| `P` | Pick lock (thief) | 0x212f:0x32d8 |
+| `R` | Rest ("How long should they rest?") | 0x212f:0x3de8 |
+| `S` | Stop/Pause ("Pause - Game stopped.") | 0x1368 |
+| `U` | Use artefact ("who should use an artefact (1-6)?") | 0xd9f:0x19be |
+
+These letters differ from the **boot menu** (there `L`=Look for new character,
+`P`=Pick-pocket, `E`=Erase, `A`=Add).  `E G H I J K N Q T` are no-ops in
+exploration.  In `--ui`, movement + `U` are wired; the rest are decoded but
+each needs its own sub-flow (the `--ui` `C` is a test affordance that opens a
+combat encounter, not the engine's cast).  Full table + strings in
+`docs/notes-maintainer-town.md` ("Wilderness map").
+
 Two shipped saves reach the play loop and are both guarded by
 `tests/golden_test.sh`:
 
