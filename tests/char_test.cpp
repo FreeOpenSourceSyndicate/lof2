@@ -1314,6 +1314,26 @@ static void test_use_artefact() {
     assert(re.needs_oil && !re.ok);
 }
 
+static void test_use_scroll() {
+    // Effect 27 (Scroll of power): restore cur MP (+0x69) to max (+0x68) when
+    // max>0 and cur<max; otherwise no effect (image 0xE268..0xE3A2).
+    int scroll = -1;
+    for (int i = 1; i <= (int)kItemCount; i++) {
+        const ItemRecord* x = item_by_index(i);
+        if (x && x->effect == 27) { scroll = i; break; }
+    }
+    assert(scroll > 0);
+    SaveChar c{}; c.raw[kCharMagMax68] = 20; c.raw[kCharMagCur69] = 5;
+    std::string v = use_item_effect(c, scroll);
+    assert(c.raw[kCharMagCur69] == 20);
+    assert(v.find("restores magic") != std::string::npos);
+    SaveChar d{}; d.raw[kCharMagMax68] = 20; d.raw[kCharMagCur69] = 20;
+    assert(use_item_effect(d, scroll) == "has no effect");
+    assert(d.raw[kCharMagCur69] == 20);
+    SaveChar e{}; e.raw[kCharMagMax68] = 0; e.raw[kCharMagCur69] = 0;
+    assert(use_item_effect(e, scroll) == "has no effect");
+}
+
 static void test_recruit_join() {
     // 0x1D99A full NSC init: present=1 + class fields from the SNSC 40-byte stats
     // block; per-character stats (+0x44..) stay 0 (the `??` sheet).  Verified
@@ -2289,6 +2309,7 @@ int main(int argc, char** argv) {
     test_world_tick();
     test_combine_item();
     test_use_artefact();
+    test_use_scroll();
     test_recruit_join();
     test_is_nsc();
     test_equip_item();

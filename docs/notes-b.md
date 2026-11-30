@@ -2565,3 +2565,48 @@ handler `0x0DF7E`; effect 40 -> `0x0E1BC`; else the per-item chains at `0xe13a`,
 `port/char.cpp::use_artefact()` reproduces steps 1-3 (oil consumption + the two
 "needs a ..." messages); `lof --use-artefact N ITEM --save S --amulet-out O`
 applies it and writes a sealed save; pinned by `char_test::test_use_artefact`.
+
+## Item-use architecture: ONE function for combat + exploration (2026-11-30)
+
+The combat "use object" action and the exploration `u` "use artefact" command are
+**the same function** (image `0xd9fc..0xedd3`; it is the only `55 8b ec` prologue
+up to `0xedd4`).  It is called from two sites:
+* combat: `0x13ea6` (action/melee region), passing `[bp+0xe]=1`, and only for
+  items whose `+0xfda` category byte is 9;
+* exploration: `0xf52a`, passing `[bp+0xe]` = the caller's context word.
+
+`[bp+0xe]` is the "in combat" flag: the function tests `cmp byte [bp+0xe],0` at
+`0xdca8`, `0xdd84`, `0xddac`, `0xea83` to choose the path.  So the answer to "same
+code or different functions?" is: **same code, one function, selected by the
+`[bp+0xe]` context flag** (not two functions).  Args: `[bp+6]:[bp+8]` (dword slot
+ref), `[bp+0xa]` (item index), `[bp+0xc]` (second slot/flag), `[bp+0xe]` (combat
+flag).
+
+### Dispatch map (entry `0xdc7a`, on the item's effect byte `+0xfdb`)
+
+| effect | items | handler | behaviour (engine strings) |
+|-------:|-------|---------|----------------------------|
+| 4  | Gunpowder (113) | `0xdd52` | `0x212f:0x70ec(5,0)` + "You cover your ears whilst seeing stars before your eyes." (`0x5b8c`) — effect lives in the helper (not yet decoded) |
+| 5  | Crystal ball (89) | `0xdd8d` | scry (`0x2a7d:0x1722`/`0x1f2e`) + "The Crystal ball goes blank." (`0x5bc6`) |
+| 16 | Papyrus scroll, Mithril ball | `0xdcb1`->`0xdf73` | falls into the item-index / category chain |
+| 17 | Death mask (99) | `0xddac` | location-gated: if `[0x5efe]`, location==7, `es:[0x460e]==2`, `es:[0x3824]==0x44a` -> `es:[0x3b18]=1` + remove_item; else `es:[0x79f4]=1` |
+| else | (incl. 34 lantern / 35 torch) | `0xdcb1` | item 0x25(torch)/0x27(lantern) -> light branch (tinderbox 36 + oil 38, consume oil); else `0xdf73` |
+| 15 | Emerald/Corona/Keystaff/Ring | `0xdf89` | combine: "<a> and <b> fits together." (`0x5c3c`/`0x5c42`) or "That doesn't seem to work." (`0x5c21`) |
+| 40 | Dry clay, Some water | `0xe1bc` | combine: "The dry clay becomes malleable." (`0x5c8e`) or "That doesn't seem to work." (`0x5c73`) |
+| 27 | Scroll of power (66) | `0xe268` | if max MP(+0x68)>0 and cur(+0x69)<max -> cur=max, "…covers all and slowly dissipates." (`0x5cae`/`0x5cd9`); else "…covers all, but has no effect." (`0x5cfb`/`0x5d26`); consumes the scroll |
+| cat 6 (`+0xfda`==6) | maps | `0xe3b1` | "This map is nearly the same as the map in Nr.%ld in the hand" (`0x5d45`) — map comparison |
+| cat 9 (`+0xfda`==9) | Catchpole hilt (77) | `0xe5c5` | "Who has  " + name + "in his sights (1-6)?" (`0x5d87`/`0x5d91`) — targeting |
+| 1 | Enchant weapon (60) | `0xe89d`->`0xe937` | +0x5e += 2 (if +0x5e++0x45 < 0x11); "feels his growing professionalism." (`0x5db7`) / "sees no effect." (`0x5da6`) |
+| 2 | Enchant armour (62) | `0xe99c` | +0x5b += 2; "feels himself safer." (`0x5ddb`) |
+| 3 | Poison I (48) | `0xea29` | hp -= damage; "…goes green in the face!" (`0x5df1`) |
+| 10 | Healing potion (47) | `0xeb22` | heal; " now feels much better." (`0x5e26`) |
+| 19 | Scrolls/maps | `0xeb32` | map-file I/O (`0x1cfe:0x7e2`), not a spell |
+| 23 | Poison II (53) | `0xebb5` | hp -= damage; "…goes green in the face!" (`0x5e3e`) |
+| 30 | Antidote I (49) | `0xec86` | clear poison state 3; "now feels much, much better." (`0x5e73`) / "The potion had no effect on X." (`0x5e91`) |
+| 31 | Antidote II (54) | `0xed55` | clear state 4; "now feels much better." (`0x5eb0`) / "The potion had no effect on X." (`0x5ec8`) |
+
+`use_item_effect()` implements 1,2,3,10,23,27,30,31; `combine_item()` handles
+15/40; `use_artefact()` handles the 34/35 lantern/torch branch.  Helper-dependent
+and filed as **P-18**: 4 (gunpowder `0x212f:0x70ec`), 5 (crystal-ball scry
+`0x2a7d:0x1722`/`0x1f2e`), 16, 17 (death mask), cat 6 (map compare), cat 9
+(Catchpole targeting).

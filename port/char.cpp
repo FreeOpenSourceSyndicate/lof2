@@ -1127,6 +1127,19 @@ std::string use_item_effect(SaveChar& c, int item_index) {
         r[kCharStatus1f] = 4;
         return "doesn't take much to it, and goes green in the face";
     }
+    case 27: {  // Scroll of power: restore current magic (+0x69) to the maximum
+                // (+0x68).  Handler image 0xE268..0xE3A2: if max > 0 and
+                // cur < max, cur = max and it prints "The scroll changes into
+                // blue energy, that covers all and slowly dissipates."
+                // (0x5cae/0x5cd9); otherwise "... covers all, but has no effect."
+                // (0x5cfb/0x5d26).  The scroll is consumed either way.
+        uint8_t mx = r[kCharMagMax68];
+        if (mx != 0 && r[kCharMagCur69] < mx) {
+            r[kCharMagCur69] = mx;
+            return "restores magic (the scroll covers all and slowly dissipates)";
+        }
+        return "has no effect";
+    }
     default:
         return "";
     }
