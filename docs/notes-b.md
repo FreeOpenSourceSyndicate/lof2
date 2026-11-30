@@ -2610,3 +2610,26 @@ flag).
 and filed as **P-18**: 4 (gunpowder `0x212f:0x70ec`), 5 (crystal-ball scry
 `0x2a7d:0x1722`/`0x1f2e`), 16, 17 (death mask), cat 6 (map compare), cat 9
 (Catchpole targeting).
+
+### P-18 resolution (2026-11-30): char-level item effects COMPLETE
+
+The item-use function's char/save-level effects are now all implemented in
+`use_item_effect` (effects 1,2,3,4,5,10,16,17,23,27,30,31,39) + `combine_item`
+(15,40) + `use_artefact` (34/35).  The field encoding is pinned: `+0xfda` = item
+CLASS (record +0x1e), `+0xfdb` = effect (+0x1f), verified against a runtime
+`LOF_DUMP` of the 0xfc0 item records (healing potion class 9 / effect 10;
+catchpole class 1 / effect 9; crystal ball class 0 / effect 5).  The class
+{0,5,6,9} chain (`0xe1b0` -> effect-40 combine -> effect-27 scroll -> class-6
+map display `0xe3b1` -> class-9 potion targeting `0xe5c5` -> effect dispatch
+`0xE89D`) is fully mapped.
+
+The remaining behaviour is NOT char-level; it lives in separate subsystems and
+changes no save field, so it is out of `use_item_effect`'s domain (tracked):
+* **Gunpowder wall-blow** (effect 4): clears the wall tile ahead (code 6/7/8 -> 0)
+  in the LIVE dungeon map (`0x28ac8`..) — a `dungeon.cpp` mutation.
+* **Crystal ball / maps / Papyrus** (effects 5, 39, 16-class-6): the automap/map
+  viewer (`0x2a7d:0x1722`/`0x1f2e` scry; `0x1cfe:0x7e2` map load) — a UI feature.
+* **Class-9 potion targeting** (`0xe5c5`): in-combat "who is hit" for offensive
+  potions (poison); exploration self-applies (already done).
+* **Death mask** (effect 17): the quest-cell activation (`[0x5efe]`/`[0x3b18]`)
+  is a runtime quest flag, not in the save; elsewhere "has no effect" (done).

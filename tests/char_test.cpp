@@ -1334,6 +1334,28 @@ static void test_use_scroll() {
     assert(use_item_effect(e, scroll) == "has no effect");
 }
 
+static void test_use_special() {
+    // Effects 4 (Gunpowder), 5 (Crystal ball), 17 (Death mask), 39 (maps): the
+    // engine prints a message / performs a transient display and changes no
+    // character/save field (none are consumed outside the death-mask quest cell).
+    int gunpowder = -1, crystal = -1, mask = -1, map = -1;
+    for (int i = 1; i <= (int)kItemCount; i++) {
+        const ItemRecord* x = item_by_index(i);
+        if (!x) continue;
+        if (x->effect == 4 && gunpowder < 0) gunpowder = i;
+        if (x->effect == 5 && crystal < 0) crystal = i;
+        if (x->effect == 17 && mask < 0) mask = i;
+        if (x->effect == 39 && map < 0) map = i;
+    }
+    assert(gunpowder > 0 && crystal > 0 && mask > 0 && map > 0);
+    SaveChar c{}; c.raw[kCharHpCur22] = 5;
+    assert(use_item_effect(c, gunpowder).find("stars before their eyes") != std::string::npos);
+    assert(c.raw[kCharHpCur22] == 5);
+    assert(use_item_effect(c, crystal).find("goes blank") != std::string::npos);
+    assert(use_item_effect(c, mask) == "has no effect");
+    assert(use_item_effect(c, map) == "reads the map");
+}
+
 static void test_recruit_join() {
     // 0x1D99A full NSC init: present=1 + class fields from the SNSC 40-byte stats
     // block; per-character stats (+0x44..) stay 0 (the `??` sheet).  Verified
@@ -2310,6 +2332,7 @@ int main(int argc, char** argv) {
     test_combine_item();
     test_use_artefact();
     test_use_scroll();
+    test_use_special();
     test_recruit_join();
     test_is_nsc();
     test_equip_item();

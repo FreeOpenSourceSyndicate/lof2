@@ -1140,6 +1140,25 @@ std::string use_item_effect(SaveChar& c, int item_index) {
         }
         return "has no effect";
     }
+    case 4:   // Gunpowder: blows up the wall ahead (a runtime dungeon-map change,
+              // not a save field) and prints "You cover your ears whilst seeing
+              // stars before your eyes." (0x5b8c, handler 0xdd52).  Not consumed.
+        return "covers their ears whilst seeing stars before their eyes";
+    case 5:   // Crystal ball: a scry display (0x2a7d:0x1722 / 0x1f2e) then "The
+              // Crystal ball goes blank." (0x5bc6, 0xdd8d).  Transient; reusable.
+        return "gazes into the crystal ball, which goes blank";
+    case 16:  // Papyrus scroll (class 6 = a map) / Mithril ball (class 10).  Class 6
+              // runs the map display (0xe3b1); other classes print the engine's
+              // "is not useful in this situation." (0x5c52).  Not consumed.
+        return it->item_class == 6 ? "reads the map on the papyrus scroll"
+                                   : "is not useful in this situation";
+    case 17:  // Death mask: a quest item, activated only at a specific cell
+              // (location 7 / map 2 / cell 0x44a with flag [0x5efe]) where it sets
+              // [0x3b18]=1 and is consumed (0xddac); elsewhere it has no effect.
+        return "has no effect";
+    case 39:  // Maps (class 6): the map display (0xe3b1) loads/shows the map file
+              // (0x1cfe:0x7e2) and may note a duplicate held map.  Not consumed.
+        return "reads the map";
     default:
         return "";
     }
