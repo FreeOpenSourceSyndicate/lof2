@@ -359,6 +359,20 @@ those helpers already recompute from the flag.  CLI `--equip N SLOT` /
 `--unequip N SLOT` (with `--save`/`--amulet-out`); pinned by
 `char_test::test_equip_item`.
 
+### G-019 — recruit HP is the class CON field plus the HP roll
+
+- **Guess:** the recruit init stores only the HP roll (6..12) in `+0x20/+0x22`; a
+  post-recruit recompute adds the class CON field (`+0x1c` = SNSC stats[8]) to give
+  the real starting HP.  GAME4 Siegurd: `+0x1c` = 65, roll = 7 -> HP 72.  The port's
+  `recruit_join` sets `+0x20/+0x22 = S(8) + roll`.
+- **Why not statically confirmed:** `+0x20` has only two direct stores in the image
+  (the recruit init 0x1DB23 and the level-up 0x91A7); the recompute is a struct pass
+  not yet located.  The formula reproduces GAME4's 72 exactly (65+7), and the port
+  already matches every other GAME4 field (`+0x1c`=65, `+0x1d/+0x1e`=90).
+- **To confirm:** trace `+0x20` across a live recruit (LOF_WATCH) and read what the
+  recompute writes; if it is `stats[6]/2+1` (=7) rather than the roll, GAME4 is
+  unchanged but other rolls would differ.
+
 ### G-016 — the `SpecType` labels come from record text, not from code
 
 - **Guess:** the names in `port/char.h`'s `SpecType` enum (`SPEC_TYPE_DOOR = 7`,

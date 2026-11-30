@@ -1300,7 +1300,7 @@ static void test_recruit_join() {
     SnsRecord rec;
     rec.singular = "Siegurd";
     for (int i = 0; i < 40; i++) rec.stats[i] = 0;
-    rec.stats[6] = 12;    // HP roll max  -> HP in [6,12]
+    rec.stats[6] = 12;    // HP roll max  -> roll 6..12, HP = +0x1c(65)+roll
     rec.stats[7] = 10;    // -> +0x1d/+0x1e = 90
     rec.stats[8] = 65;    // -> +0x1c
     rec.stats[0x10] = 4;  // -> +0x56
@@ -1322,7 +1322,8 @@ static void test_recruit_join() {
     assert((c.raw[0x50] | (c.raw[0x51] << 8)) == 0);
     assert((c.raw[0x64] | (c.raw[0x65] << 8)) == 0x1324);
     int hp = c.raw[0x20] | (c.raw[0x21] << 8);
-    assert(hp >= 6 && hp <= 12 && hp == (c.raw[0x22] | (c.raw[0x23] << 8)));
+    // HP = +0x1c (65) + the roll (6..12) -> 71..77 (GAME4 Siegurd was 72).
+    assert(hp >= 71 && hp <= 77 && hp == (c.raw[0x22] | (c.raw[0x23] << 8)));
     assert(c.raw[0x70] >= 1 && c.raw[0x70] <= 5);
     for (int k = 0; k < 5; k++) assert(c.raw[0x44 + k] == 0);  // stats stay 0 (??)
     for (auto& ch : g.chars) ch.present = 1;                   // full party

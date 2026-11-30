@@ -358,8 +358,14 @@ bool recruit_join(SaveGame& g, const SnsRecord& rec, CombatRng* rng) {
         w8(0x1d, 100 - S(7));
         w8(0x1e, 100 - S(7));
         w16(0x14, S(0x14));
-        w16(0x20, hp);
-        w16(0x22, hp);
+        // HP recompute: GAME4 Siegurd's max/cur HP is 72 = +0x1c (stats[8]=65)
+        // + the HP roll (7).  The recruit init itself stores only the roll; a
+        // recompute pass adds +0x1c.  The +0x20 has no other direct store in the
+        // image besides the init and the level-up, so this pass is not statically
+        // confirmed -- see GUESSWORK G-019.
+        int full_hp = S(8) + hp;
+        w16(0x20, full_hp);
+        w16(0x22, full_hp);
         w16(0x4e, 100);
         w16(0x50, 0);
         w8(0x56, S(0x10));
