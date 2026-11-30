@@ -422,3 +422,13 @@ countdown, which is `+0x49` and is handled separately at `0x8480..0x85d8`; and
 NOT apply this 32-slot `+0xc` decrement.  **To close:** identify `+0xc` (its
 readers/writers) and confirm the `[0xaf4e]` array's contents, e.g. with
 `LOF_WATCH` on a live rest.  Do not guess the field.
+
+**Progress 2026-11-30 (memory dump).**  The 32-record array base is the far
+pointer at `[es:0x3ff6:0x3ff8]` (es = `[0xaf4e]` = 0x468E) = **`0x5C92:0x452`** —
+a segment (0x5C92) **distinct** from the party records' segment (0x468E), so it is
+a broader actor array, not the 6-member party.  Records 0–7 already carry
+professions (`+0x1b` = 0,0,0,0,0,2,10,7) at level 1, so it is populated.  In the
+wilderness state **`+0xc` is 0 across all 32 records**, so the rest decrement is
+a no-op there; to identify `+0xc` its other writer(s) are still needed (a
+`LOF_WATCH` on `0x5C92:0x452 + 0xc + i*0x19a`, or a rest-time dump where it is
+non-zero).  Not guessed.

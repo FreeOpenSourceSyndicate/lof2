@@ -146,3 +146,20 @@ spawn roll is missing.  Because the seed is the BIOS timer the encounter is
 non-deterministic, so the port can reproduce the *mechanism*, not a fixed
 sequence.  (Town-exit + overworld movement themselves are DONE — `--walk` moves
 the party in `DNGS/DNG10`.)
+
+**Progress 2026-11-30 (runtime trace DONE).** `ds`=**0x4C92** (DGROUP, constant).
+The data-segment globals `[0xaf4a]/[0xaf4e]/[0xb032]/[0xb036]/[0xb038]` all hold
+**0x468E** (the runtime-allocated data segment). The encounter-slot table is at
+**`0x468E:0x259`**, 3 records × 0x48 (the consumer `0x1D383`/`0x1D428` does
+`bx=slot*0x48; al=es:[bx+0x259]` = the group index). A `LOF_WATCH` on
+`0x46B39..0x46C11` during a walk caught the **fill routine at runtime cs 0x313F,
+image ≈ `0x27980`** — it writes group→`+0` (`es:[si+0x259]=al` at image
+`0x27A6A`), count→`+0x04`, a derived byte (`100*hp/(src+0x2c<<3)`)→`+0x03`, an
+HP word→`+0x09`, etc., reading group indices from a stack array built from a
+caller-supplied monster table (`[bp+di-0x31]`, 18×6), filling only slots
+`< es:[0x4615]`. **Still open:** whether this fill is the *random* spawn or a
+map-fixed encounter (it ran once in the walk), the INT-1Ah-seeded roll that
+decides *when*, and the NSC0n selection — i.e. the **caller** of this fill
+routine (its `push bp;mov bp,sp` prologue is not in `[0x27700,0x27A40]`, so it
+starts earlier or is a far entry). The distributed *pacing* confirmation stays
+OT-006 (owner-deferred).
