@@ -1599,7 +1599,7 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
     // decision prompt (image 0x1810E) then the round resolution (0x17982) and
     // its table.  `C` in play opens a round against the pinned Mercenary group.
     enum { INTRO, PLAY, DECISION, RESULT, TOWN, EMPORIUM, BANK, HOUSE, TEMPLE,
-           AMULET, LEARN, EMP_OP } state = INTRO;
+           AMULET, LEARN, EMP_OP, USE } state = INTRO;
     // House (L)earn sub-flow: stage 0 = pick character, 1 = pick payer (gate Ok),
     // 2 = show a gate-failure message (any key returns to the House screen).
     int learn_stage = 0, learn_char = -1, learn_n = 0, learn_cost_v = 0;
@@ -1610,6 +1610,11 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
     // buy_item/sell_item/repair_item/joint_deposit and log to stderr (the --ui
     // harness; run_ui does not persist a save file).
     int emp_op = 0, emp_stage = 0, emp_char = -1;
+    // Exploration `u` (use artefact): stage 0 = pick a character (1-6), stage 1 =
+    // pick an inventory slot (1-8); use_artefact lights a torch/lantern (items
+    // 37/39) when the member carries a tinderbox (36) + flask of oil (38).  Logs
+    // to stderr (the --ui harness does not persist the save).
+    int use_stage = 0, use_char = -1;
     Screen combat_screen;
     Screen town_screen;
     std::vector<Combatant> combat_party, combat_monsters;
@@ -1677,6 +1682,7 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
             }
         } else if (state == PLAY) {
             if (key == 'Q') break;
+            if (key == 'u' && have_play) { state = USE; use_stage = 0; use_char = -1; continue; }
             if (key == 'C' && have_play) {
                 combat_party = build_party_combatants(
                     play_sg, -1, encounter_defender_row(dir, 0, 12, 8));
@@ -1711,6 +1717,40 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
                     }
                     redraw_play();
                 }
+            }
+        } else if (state == USE) {
+            if (key == 'Q') break;
+            if (key == 'C') { state = PLAY; }
+            else if (use_stage == 0) {                 // pick a character 1-6
+                if (key >= '1' && key <= '6') {
+                    int c = key - '1';
+                    if (c < (int)play_sg.chars.size() &&
+                        play_sg.chars[c].present != 0) {
+                        use_char = c;
+                        use_stage = 1;
+                    }
+                }
+            } else {                                   // pick an inventory slot 1-8
+                if (key >= '1' && key <= '8' && use_char >= 0 &&
+                    use_char < (int)play_sg.chars.size()) {
+                    SaveChar& ch = play_sg.chars[use_char];
+                    uint8_t item = ch.raw[kCharInv82 + (key - '1') * 4];
+                    if (item != 0) {
+                        const ItemRecord* it = item_by_index(item);
+                        const char* nm = it ? it->name.c_str() : "?";
+                        UseArtefactResult r = use_artefact(ch, item);
+                        if (r.not_modelled)
+                            fprintf(stderr, "lof: %s: %s is not a usable artefact\n",
+                                    ch.name.c_str(), nm);
+                        else if (r.ok)
+                            fprintf(stderr, "lof: %s uses %s: %s\n",
+                                    ch.name.c_str(), nm, r.msg.c_str());
+                        else
+                            fprintf(stderr, "lof: %s: %s %s\n",
+                                    ch.name.c_str(), nm, r.msg.c_str());
+                    }
+                }
+                state = PLAY;
             }
         } else if (state == TOWN) {
             if (key == 'Q') break;
