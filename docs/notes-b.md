@@ -2681,8 +2681,18 @@ implemented as `joint_deposit`), `C`(0x43)->continue.
 is the recruit/add-character flow (empty-slot scan, candidate list `1`-`8`,
 copies a 0x19a-byte record + present=1) and `0xb122` is inside it.
 
-**Remaining (next):** decode helpers `0x1efe`, `0x1e62`, `0x2f6a`; transcribe the
-sell-price (charisma haggling) and repair-cost expressions; then add
-`sell_item()` / `repair_item()` (CLI + `--emporium` UI wiring) mirroring
-`buy_item()`.  The reliable cross-check is a runtime `LOF_WATCH` on the member
-gold `+0x72` while pressing `S` then a slot, on a save that holds an item.
+**Already implemented (verified 2026-11-30):** `sell_price()`, `sell_item()`,
+`repair_cost()` and `repair_item()` already exist in `port/char.cpp` and are
+pinned by `char_test::test_sell_price`/`test_repair` (emulator-verified values:
+Leather 15, Studded 24, Scale 53) and CLI-wired (`--sell`, `--sell-auto`,
+`--repair`, `--repair-payer`).  The helpers decode as MS-C 32-bit math:
+`0x1efe`=multiply, `0x1e62`=divide, and `0x1dec`=the LCG RNG
+(`seed*0x343FD+0x269EC3`), so the haggle term `(price/100)*(rand()/Negotiating+1)`
+only drives the *displayed* offer; the gold actually credited (`0x611A`) is the
+deterministic base `max(1, condition*price/100 - price/25)` — which is exactly
+what `sell_price()` returns.
+
+**Remaining (next) — interactive UI only:** wire the `--ui` EMPORIUM state to
+handle `B`/`S`/`R`/`G`/`C` (member + item selection sub-prompts calling the
+existing `buy_item`/`sell_item`/`repair_item`/`joint_deposit`).  Today the
+`--ui` EMPORIUM state only does "any key -> town" (port/lof.cpp ~1721).
