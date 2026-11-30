@@ -22,6 +22,7 @@ hub: [`../BLOCKERS.md`](../BLOCKERS.md). IDs are `BLK-B<nnn>`, numbered from
 | BLK-B005 | B (characters/items) | Agent B | Medium | Resolved | — |
 | BLK-B006 | B (characters/items) | Maintainer | Low | **Partial (2026-11-24)**: **(R)epair DONE** — `repair_cost()`/`repair_item()`, cost = price − condition·price/100, magic/pristine refused, condition→100, pinned by `char_test::test_repair` + `port_building_test`. **Math helpers decoded** — the runtime library `0x2f0e` is now fully mapped: `0x1efe`=32×32 unsigned mul, `0x204a`=32÷32 unsigned div, `0x20ac`=32-bit unsigned modulo (verified by disassembly). **(S)ell / buy-haggling open — maintainer research, NOT an external block**: the price modifier reads a runtime arena window `[0xaf52]:0x4616` (a byte + a run of small signed modifiers `0,-10,-2,-4,-1,-1,-1,-4,…`, dumped with the Emporium open; `0x4616` itself reads 0) **spine now decoded 2026-11-24**: sell/repair share handler `0x5938` (sell=`S`->arg 0, repair=`R`->arg 1); it is an item-selection menu (char pick `0x212f:0x789c`, item list `0x212f:0x547e`) -> confirm `0x5818` -> remove item + add gold. Sell price (image `0x5C24..0x5D4A`): item price = item[+0xfce] (32-byte records); **condition term** = `(price*condition)/100 - price/25` (condition = inventory byte `+0x85`; helpers `0x1efe`=mul, `0x1e62`=signed div by 100, then `- price/25` via `div 0x19`); **haggle base** = `(price/100)*(haggle+1)` where `haggle = rand15 / charisma[+0x25]` (signed div `0x1f32`) and `rand15` is the LCG `0x1dec` (the *same* MS-C LCG as `CombatRng`, global seed `[0xaf06]`); final = base + condition term, decremented until `< price-10`. So the sell price is **random**, driven by the charisma-seeded LCG. The buy-side `[0xaf52]:0x4616==1` "fixed price" flag is buy-only (not in the sell path). **Still open:** pin the exact cap floor/signedness and confirm the rand->price end-to-end — needs a *scripted sell* with a known LCG seed (OT-006), since a random price has no single oracle. **Mechanic DONE 2026-11-24:** the sell *remove+pay* half is implemented — `remove_item()` (image `0x212f:0x7b6e`, compaction: shift later 4-byte slots down, clear last, `+0x6b`--, weight refresh) and `sell_item()` (gold `+0x72` += price at `0x611A`, then remove) + `lof --sell N SLOT PRICE`; pinned by `char_test::test_remove_sell` and `check_sell_mechanic` in `port_building_test.py`. Only the *random* price formula remains (it needs a known LCG seed -> OT-006), supplied as a parameter for now. Not guessed. | — |
 | BLK-B007 | B (characters/items) | Agent B | Low | **Resolved (2026-11-29, documented unreachable)**: the monster-turn gate `0x15DF8 -> 0x15E1F` needs the next 12-byte row's HP low byte to be `0xFF`; rows are built with HP a multiple of 8, so only a damaged row at exactly 255 opens it and every shipped encounter aborts (measured). The damage path beyond `0x15E1F` has no oracle and is documented, not ported (Rule 1). `P`/`B` columns therefore stay blank; pinned by `combat_test::test_round`/`test_monster_gate` | — |
+| BLK-B008 | B (characters/items) | Maintainer | Low | **Open (2026-11-30)**: the inn-rest tail (`0x86C0..0x8717`) decrements a byte at record `+0xc` across 32 records in segment `[0xaf4e]`; the meaning of `+0xc` and whether the array is the party or a broader actor set are not derived — not guessed (see body) | — |
 
 ---
 
@@ -396,3 +397,26 @@ loop) is unreachable in shipped data and has no DOSBox oracle, so it is traced i
 `monster_attack_gate()` reproduces the gate; `P`/`B` (which need a monster hit to
 damage a party member's shield/weapon) therefore stay blank, pinned by
 `combat_test::test_round` ("P/B columns stay blank").
+
+---
+
+## BLK-B008 — post-rest 32-slot `+0xc` decrement is undecoded
+
+- **Blocked lane:** B (characters/items)
+- **Responsible:** Maintainer
+- **Priority:** Low
+- **Status:** Open (2026-11-30)
+- **Dependencies:** —
+
+**Description.**  The inn-rest routine's tail (image `0x86C0..0x8717`) loops 32
+times (`[bp-0x10] < 0x20`), indexing 0x19a-byte records in segment `[0xaf4e]`
+(record base `[es:0x3ff6:0x3ff8]`), and decrements the byte at record `+0xc`
+(when it is `> 0`).  Two things are NOT yet derived: (a) the meaning of the
+`+0xc` byte — no field label is proven; it is *not* the party out-of-action
+countdown, which is `+0x49` and is handled separately at `0x8480..0x85d8`; and
+(b) whether `[0xaf4e]` is the six-member party or a broader 32-entry actor array
+(the party segment used elsewhere is `[0xaf4a]`; the two globals differ).
+`rest_party()` reproduces the `+0x49`/HP/MP/ration/spell-cast effects but does
+NOT apply this 32-slot `+0xc` decrement.  **To close:** identify `+0xc` (its
+readers/writers) and confirm the `[0xaf4e]` array's contents, e.g. with
+`LOF_WATCH` on a live rest.  Do not guess the field.
