@@ -2653,3 +2653,36 @@ is misleading — that address is inside the recruit flow).  Next: find the
 emporium option dispatch (B/S/R/G/C) near `0x63xx`, then the sell-price (charisma
 haggling) and repair-cost formulas, then implement `sell_item()`/`repair_item()`
 mirroring `buy_item()`.
+
+### P-7 emporium sell/repair — code map (2026-11-30)
+
+The town Emporium option dispatch is the function at image `0x5680`; its key
+switch is at `0x57d4` (reads a key, `cmp ax,<letter>`):
+`B`(0x42)->`0x57f2 call 0x6392` (BUY), `S`(0x53)->`0x57fa call 0x5938` arg 0
+(SELL), `R`(0x52)->`0x5804` sets ax=1 then `call 0x5938` arg 1 (REPAIR),
+`G`(0x47)->`0x580a lcall 0x212f:0x79ba` (gather gold / joint deposit — already
+implemented as `joint_deposit`), `C`(0x43)->continue.
+
+- **BUY** — `0x6392` (per-member loop) calls `0x6c60`, the buy screen: lists the
+  shop stock with price `+0xfce` and `weight/10` lb, reads `'1'..'8'`/`C`,
+  checks the member's gold `+0x72`/account `+0x76` and carried weight
+  `+0x66 <= +0x64`, then `call 0x63f4` `buy(member, slot)`.  (Buy effect already
+  implemented as `buy_item`.)
+- **SELL / REPAIR** — one shared function `0x5938`; arg `[bp+6]` = 0 sell / 1
+  repair selects the header at `0x5952`.  It picks a member
+  (`0x212f:0x789c` menu), shows the member's items, and for SELL computes the
+  price around `0x5c24..0x5cef`: reads item price `es:[bx+0xfce]`, `price/25`
+  (`0x5c83 div 0x19`), a member stat `+0x25`, `price/100` (`0x5cec div 0x64`),
+  and the helper `0x2a7d:0x2f6a`; it also calls the item-property helpers
+  `0x2f0e:0x1efe`/`0x1e62` and clamps a member byte `+0x25` to `0x64`
+  (`0x601c..0x6022`).
+
+**NOT the shop** (correcting the earlier "sell at 0xb122" note): image `0xab6c`
+is the recruit/add-character flow (empty-slot scan, candidate list `1`-`8`,
+copies a 0x19a-byte record + present=1) and `0xb122` is inside it.
+
+**Remaining (next):** decode helpers `0x1efe`, `0x1e62`, `0x2f6a`; transcribe the
+sell-price (charisma haggling) and repair-cost expressions; then add
+`sell_item()` / `repair_item()` (CLI + `--emporium` UI wiring) mirroring
+`buy_item()`.  The reliable cross-check is a runtime `LOF_WATCH` on the member
+gold `+0x72` while pressing `S` then a slot, on a save that holds an item.
