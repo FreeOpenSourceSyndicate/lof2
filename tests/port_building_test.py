@@ -679,7 +679,7 @@ def check_house_train() -> int:
                             "--amulet-out", tmp_out],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         out = r.stdout.decode()
-        if "enters the 4 rank for 2250 gold" not in out:
+        if "The Grand Board of Trades decides that Lara enters the 4 rank." not in out:
             print("port_building_test: FAIL house-train success (%r)" % out.strip())
             return 1
         b = open(tmp_out, "rb").read()
