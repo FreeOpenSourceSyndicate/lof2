@@ -2675,9 +2675,12 @@ int main(int argc, char** argv) {
             fprintf(stderr, "lof: cannot write %s\n", amulet_out.c_str());
             return 1;
         }
-        printf("lof: character %d -> level %d (+%d hp); improved:",
-               train_do, lr.new_level, lr.hp_gain);
-        for (auto& s : lr.improved) printf(" %s", s.c_str());
+        // Engine training text: "<name> enters the %ld rank." (0x46bb7),
+        // "<name> improves!" (0x46bd6), per-ability "<X> ability increases!".
+        const std::string& nm = sg.chars[train_do - 1].name;
+        printf("lof: %s enters the %d rank. %s improves!",
+               nm.c_str(), lr.new_level, nm.c_str());
+        for (auto& s : lr.improved) printf(" %s ability increases!", s.c_str());
         printf("\n");
         return 0;
     }
@@ -2713,9 +2716,10 @@ int main(int argc, char** argv) {
             fprintf(stderr, "lof: cannot write %s\n", amulet_out.c_str());
             return 1;
         }
-        printf("lof: character %d trained to level %d for %u gold; improved:",
-               house_train_do, tr.level.new_level, tr.gold_cost);
-        for (auto& s : tr.level.improved) printf(" %s", s.c_str());
+        const std::string& nm = sg.chars[house_train_do - 1].name;
+        printf("lof: %s enters the %d rank for %u gold. %s improves!",
+               nm.c_str(), tr.level.new_level, tr.gold_cost, nm.c_str());
+        for (auto& s : tr.level.improved) printf(" %s ability increases!", s.c_str());
         printf("\n");
         return 0;
     }
