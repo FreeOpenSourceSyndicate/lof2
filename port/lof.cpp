@@ -1599,11 +1599,17 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
     // decision prompt (image 0x1810E) then the round resolution (0x17982) and
     // its table.  `C` in play opens a round against the pinned Mercenary group.
     enum { INTRO, PLAY, DECISION, RESULT, TOWN, EMPORIUM, BANK, HOUSE, TEMPLE,
-           AMULET, LEARN } state = INTRO;
+           AMULET, LEARN, EMP_OP } state = INTRO;
     // House (L)earn sub-flow: stage 0 = pick character, 1 = pick payer (gate Ok),
     // 2 = show a gate-failure message (any key returns to the House screen).
     int learn_stage = 0, learn_char = -1, learn_n = 0, learn_cost_v = 0;
     LearnGate learn_gate = LearnGate::Ok;
+    // Emporium B/S/R/G sub-flow: op 0=buy 1=sell 2=repair 3=gather; stage 0 =
+    // pick a character (1-6), stage 1 = pick an item (1-8: sell/repair =
+    // inventory slot, buy = shop row).  Transactions reuse
+    // buy_item/sell_item/repair_item/joint_deposit and log to stderr (the --ui
+    // harness; run_ui does not persist a save file).
+    int emp_op = 0, emp_stage = 0, emp_char = -1;
     Screen combat_screen;
     Screen town_screen;
     std::vector<Combatant> combat_party, combat_monsters;
@@ -1633,7 +1639,7 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
         else if (state == DECISION || state == RESULT) win.present(combat_screen);
         else if (state == TOWN || state == EMPORIUM || state == BANK ||
                  state == HOUSE || state == TEMPLE || state == AMULET ||
-                 state == LEARN)
+                 state == LEARN || state == EMP_OP)
             win.present(town_screen);
         else if (have_play) win.present(play_screen);
         int key = -1; bool quit = false;
@@ -1718,8 +1724,101 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
                 compose_amulet_screen(dir, play_sg, play_sg.ok, town_screen, e2);
                 state = AMULET;
             }
-        } else if (state == EMPORIUM || state == BANK || state == HOUSE ||
-                   state == TEMPLE) {
+        } else if (state == EMPORIUM) {
+            std::string e2;
+            if (key == 'Q') break;
+            if (key == 'B' || key == 'S' || key == 'R' || key == 'G') {
+                emp_op = (key == 'B') ? 0 : (key == 'S') ? 1 : (key == 'R') ? 2 : 3;
+                emp_stage = 0; emp_char = -1;
+                state = EMP_OP;
+            } else {
+                // (C)ontinue or any other key returns to the town hub.
+                compose_town_screen(dir, town_name_from_save(save_path), town_screen,
+                                    e2, &play_sg);
+                state = TOWN;
+            }
+        } else if (state == EMP_OP) {
+            std::string e2;
+            auto back = [&]() {
+                compose_emporium_screen(dir, town_screen, e2, &play_sg);
+                state = EMPORIUM;
+            };
+            if (key == 'Q') break;
+            if (key == 'C') { back(); }
+            else if (emp_stage == 0) {                 // pick a character 1-6
+                if (key >= '1' && key <= '6') {
+                    int c = key - '1';
+                    if (c < (int)play_sg.chars.size() &&
+                        play_sg.chars[c].present != 0) {
+                        if (emp_op == 3) {             // gather gold -> recipient
+                            if (joint_deposit(play_sg, c))
+                                fprintf(stderr, "lof: %s gathers the party gold (%ug)\n",
+                                        play_sg.chars[c].name.c_str(),
+                                        (unsigned)char_gold(play_sg.chars[c]));
+                            back();
+                        } else {
+                            emp_char = c;
+                            emp_stage = 1;
+                            if (emp_op == 0) {
+                                ShopData shop = load_shop(dir + "/ROST/SHOP");
+                                if (!compose_emporium_buy_screen(dir, c, play_sg, shop,
+                                                                 town_screen, e2))
+                                    fprintf(stderr, "lof: %s\n", e2.c_str());
+                            } else {
+                                compose_emporium_screen(dir, town_screen, e2, &play_sg);
+                            }
+                        }
+                    }
+                }
+            } else {                                   // pick an item 1-8
+                if (key >= '1' && key <= '8' && emp_char >= 0 &&
+                    emp_char < (int)play_sg.chars.size()) {
+                    int n = key - '1';
+                    SaveChar& ch = play_sg.chars[emp_char];
+                    if (emp_op == 0) {                 // buy: shop row -> item index
+                        ShopData shop = load_shop(dir + "/ROST/SHOP");
+                        std::vector<int> carried;
+                        for (int i = 1; i <= (int)kItemCount &&
+                                        (int)carried.size() < 8; i++)
+                            if (shop.carries(i)) carried.push_back(i);
+                        if (n < (int)carried.size()) {
+                            int item = carried[n];
+                            const ItemRecord* it = item_by_index(item);
+                            if (buy_item(play_sg, emp_char, item, &shop))
+                                fprintf(stderr, "lof: %s buys %s for %d gold\n",
+                                        ch.name.c_str(), it ? it->name.c_str() : "?",
+                                        it ? it->price : 0);
+                            else
+                                fprintf(stderr, "lof: %s cannot buy %s (gold/weight/stock)\n",
+                                        ch.name.c_str(), it ? it->name.c_str() : "?");
+                        }
+                    } else if (emp_op == 1) {          // sell: inventory slot
+                        int slot = n;
+                        uint8_t item = ch.raw[kCharInv82 + slot * 4];
+                        if (item != 0) {
+                            int cond = ch.raw[kCharInv82 + slot * 4 + 3];
+                            uint32_t price = (uint32_t)sell_price(item, cond);
+                            const ItemRecord* it = item_by_index(item);
+                            if (sell_item(ch, slot, price))
+                                fprintf(stderr, "lof: %s sells %s for %u gold\n",
+                                        ch.name.c_str(), it ? it->name.c_str() : "?",
+                                        price);
+                        }
+                    } else if (emp_op == 2) {          // repair: inventory slot
+                        int slot = n;
+                        uint8_t item = ch.raw[kCharInv82 + slot * 4];
+                        if (item != 0) {
+                            const ItemRecord* it = item_by_index(item);
+                            int cost = repair_cost(item, ch.raw[kCharInv82 + slot * 4 + 3]);
+                            if (repair_item(play_sg, emp_char, slot, emp_char))
+                                fprintf(stderr, "lof: %s repairs %s for %d gold\n",
+                                        ch.name.c_str(), it ? it->name.c_str() : "?", cost);
+                        }
+                    }
+                }
+                back();
+            }
+        } else if (state == BANK || state == HOUSE || state == TEMPLE) {
             std::string e2;
             if (state == HOUSE && key == 'L') {
                 learn_stage = 0; learn_char = -1; learn_gate = LearnGate::Ok;

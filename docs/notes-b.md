@@ -2692,7 +2692,11 @@ only drives the *displayed* offer; the gold actually credited (`0x611A`) is the
 deterministic base `max(1, condition*price/100 - price/25)` — which is exactly
 what `sell_price()` returns.
 
-**Remaining (next) — interactive UI only:** wire the `--ui` EMPORIUM state to
-handle `B`/`S`/`R`/`G`/`C` (member + item selection sub-prompts calling the
-existing `buy_item`/`sell_item`/`repair_item`/`joint_deposit`).  Today the
-`--ui` EMPORIUM state only does "any key -> town" (port/lof.cpp ~1721).
+**DONE 2026-11-30 — interactive `--ui` emporium:** the EMPORIUM state now
+handles `B`/`S`/`R`/`G`/`C` through an `EMP_OP` sub-flow (pick character 1-6,
+then item 1-8) that calls the existing `buy_item` / `sell_item` / `repair_item` /
+`joint_deposit`; each transaction logs `lof: <name> ...` to stderr (run_ui does
+not persist a save).  Pinned by `tests/port_ui_emporium_test.py` (GAME2: Decker
+buys Club 5g, sells Leather armour 15g, repairs Small shield 1g, gathers gold).
+The on-screen sub-prompts reuse the emporium/buy composers; the engine's exact
+sell/repair item-list screen is not yet composed (the flows are key-driven).

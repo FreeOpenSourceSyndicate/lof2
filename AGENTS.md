@@ -394,8 +394,10 @@ Progress:
       2026-11-23:** `buy_item()` (image 0x63f4 full-price path) deducts
       `item.price`, adds the item and decrements stock; `lof --buy N ITEM`;
       pinned by `char_test::test_buy_item` + the buy check in
-      `port_building_test.py`.  Emporium sell/repair and House-of-Trades training
-      remain open (interactive item UIs).  **Item use effects (P-6) DONE
+      `port_building_test.py`.  Emporium sell/repair/training char-level effects
+      are DONE, and the interactive `--ui` emporium B/S/R/G/C selection is DONE
+      2026-11-30 (`EMP_OP` sub-flow -> buy_item/sell_item/repair_item/
+      joint_deposit; `tests/port_ui_emporium_test.py`).  **Item use effects (P-6) DONE
       2026-11-23:** `use_item_effect()` applies effect 10 (heal HP by charges,
       clamped to hp_max), 3 (poison), 1 (enchant weapon), 2 (enchant armour),
       30 (cure poison) and 31 (cure illness) from the use dispatch `0x0e89d`;
