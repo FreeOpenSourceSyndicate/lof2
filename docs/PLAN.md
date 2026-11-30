@@ -88,7 +88,7 @@ first.
 
 **Priority order (2026-11-24, re-ordered; P-1 and P-8 DONE):** P-4 -> P-7 -> P-6 -> P-5 -> P-3 ->
 P-2 -> P-9 -> P-10 -> P-16 -> P-11 -> P-12 -> P-13 -> P-14 -> P-15 -> P-17 ->
-P-18(DONE) -> P-19 -> P-20 -> P-21 -> P-22.  The rows
+P-18(DONE) -> P-19 -> P-20 -> P-21 -> P-22 -> P-23.  The rows
 below are in this order.  Rationale: **progression** first (P-4, leaving town),
 then **survival** (P-7 town, P-6 items), then **combat** (P-5 spells; P-3 demoted
 because the shipped monster gate *aborts* — monsters do not act in the shipped
@@ -119,6 +119,7 @@ stat block (P-2/G-018), then **fidelity/polish**.  (P-1, the save writer, is don
 | **P-20** | **In-combat offensive-potion targeting** (class 9) — *new in this revision* | 2–4 | **Low.** Combat-only; exploration self-applies (already done). | The class-9 handler `0xe5c5` prompts "Who has  <name> in his sights (1-6)?" (`0x5d87`/`0x5d91`) to pick the target of an offensive potion (poison) in combat, then the effect dispatch (`0xE89D`) applies it to that target instead of the user. Wire into the combat use-object path (`0x17C04`). `port/combat.cpp`, `port/lof.cpp` |
 | **P-21** | **Gunpowder wall-blow** (effect 4) — *new in this revision* | 1–3 | **Low.** A dungeon mutation, not a save field. | Using Gunpowder (`0xdd52` -> `0x212f:0x70ec` case 5 at `0x28a0a`) clears the wall tile directly ahead: if the cell's feature code (`es:[bx+0x46d8]`) is 6/7/8 it is set to 0 (and `es:[bx+0x4be8]=0`). Add `blow_wall_ahead(Dungeon&, x,y,facing)` and wire it to the exploration `u` path. `port/dungeon.cpp`, `port/lof.cpp` |
 | **P-22** | **Death-mask quest activation** (effect 17) — *new in this revision* | 1–2 | **Low.** One specific quest cell; needs a runtime flag not in the save. | Using the Death mask (`0xddac`) at a specific spot (location 7 / map 2 / cell `0x44a`, with `[0x5efe]` set) sets `[0x3b18]=1`, `[0x3b1a]=0` and consumes the mask; elsewhere it sets the "no effect" flag `[0x79f4]=1`. `[0x5efe]`/`[0x3b18]` are runtime globals — model them (e.g. a game flag) before wiring. `port/char.cpp`, `port/lof.cpp` |
+| **P-23** | **Emporium interactive-UI residue** — *new in this revision* | 2–4 | **Low.** Fidelity/UX — the transactions already work, only the on-screen presentation is incomplete. | The `--ui` emporium flows (B/S/R/G, done 2026-11-30) drive the char-level routines but leave three presentation gaps: **(1)** the engine's **sell/repair item-list screen** (the member's items, list routine `0x212f:0x547e`, header strings `0x3f5b`/`0x3f75`) is not composed — those two flows keep the emporium greeting screen and are key-driven; **(2)** the **buy-side charisma-haggling** price variation (image `0x64c2`) is not reproduced (`buy_item` charges the full `item.price`); **(3)** transactions log to stderr but print no on-screen result line (the engine shows e.g. "You sold … for Ng"). Compose the item-list screen + the result messages (and optionally the buy haggle). The sell/repair *effects* and prices are correct (BLK-B006 resolved); this is presentation only. `port/lof.cpp`, `port/screens.*` |
 
 ### Done (kept for context; no action)
 
