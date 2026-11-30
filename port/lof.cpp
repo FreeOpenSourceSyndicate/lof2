@@ -1590,7 +1590,8 @@ static void place_party_from_save(const Dungeon& d, const SaveGame& sg,
 
 static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
                    const std::string& save_path, const std::vector<int>& keys,
-                   const std::string& shot, int enc_count = 2, int enc_hp = 8) {
+                   const std::string& shot, int enc_count = 2, int enc_hp = 8,
+                   const std::string& save_out = "") {
     Window win;
     win.open("Legend of Faerghail", 320, 200);
     win.script(keys);
@@ -1599,7 +1600,7 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
     // decision prompt (image 0x1810E) then the round resolution (0x17982) and
     // its table.  `C` in play opens a round against the pinned Mercenary group.
     enum { INTRO, PLAY, DECISION, RESULT, TOWN, EMPORIUM, BANK, HOUSE, TEMPLE,
-           AMULET, LEARN, EMP_OP, USE } state = INTRO;
+           AMULET, LEARN, EMP_OP, USE, FILE_MENU } state = INTRO;
     // House (L)earn sub-flow: stage 0 = pick character, 1 = pick payer (gate Ok),
     // 2 = show a gate-failure message (any key returns to the House screen).
     int learn_stage = 0, learn_char = -1, learn_n = 0, learn_cost_v = 0;
@@ -1683,6 +1684,11 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
         } else if (state == PLAY) {
             if (key == 'Q') break;
             if (key == 'u' && have_play) { state = USE; use_stage = 0; use_char = -1; continue; }
+            if (key == 'O' && have_play) {
+                state = FILE_MENU;
+                fprintf(stderr, "lof: File / Menu Option: (S)ave a game (L)oad a game (M)onitor flickering on (G)raphics on (C)ontinue\n");
+                continue;
+            }
             if (key == 'C' && have_play) {
                 combat_party = build_party_combatants(
                     play_sg, -1, encounter_defender_row(dir, 0, 12, 8));
@@ -1751,6 +1757,36 @@ static bool run_ui(const std::string& dir, const std::vector<Screen>& intro,
                     }
                 }
                 state = PLAY;
+            }
+        } else if (state == FILE_MENU) {
+            // Engine `O` file menu (0x2a7d:0xdec): "File / Menu Option: (S)ave a
+            // game (L)oad a game (M)onitor flickering on (G)raphics on
+            // (C)ontinue".  Save/load reuse write_save_file/load_save; the
+            // monitor/graphics toggles are presentation only.  The on-screen
+            // menu box is not composed yet (options logged to stderr).
+            if (key == 'Q') break;
+            if (key == 'C') { state = PLAY; }
+            else if (key == 'S') {
+                if (!save_out.empty() && play_sg.ok) {
+                    if (write_save_file(save_out, build_save(play_sg)))
+                        fprintf(stderr, "lof: game saved to %s\n", save_out.c_str());
+                    else
+                        fprintf(stderr, "lof: save failed (%s)\n", save_out.c_str());
+                } else {
+                    fprintf(stderr, "lof: save needs --ui-save-out\n");
+                }
+            } else if (key == 'L') {
+                std::string src = !save_out.empty() ? save_out : save_path;
+                SaveGame sg = load_save(src);
+                if (sg.ok) {
+                    play_sg = sg;
+                    redraw_play();
+                    fprintf(stderr, "lof: game loaded from %s\n", src.c_str());
+                } else {
+                    fprintf(stderr, "lof: load failed (%s)\n", src.c_str());
+                }
+            } else if (key == 'M' || key == 'G') {
+                fprintf(stderr, "lof: %c toggle not modelled\n", (char)key);
             }
         } else if (state == TOWN) {
             if (key == 'Q') break;
@@ -2204,10 +2240,12 @@ int main(int argc, char** argv) {
     // slideshow lacked; it is scriptable so it can be regression-tested.
     if (ui) {
         std::string ui_save = dir + "/GAMES/GAME2";
+        std::string ui_save_out;
         std::vector<int> ui_keys;
         int ui_enc_count = 2, ui_enc_hp = 8;
         for (int i = 1; i < argc; i++) {
             if (std::string(argv[i]) == "--save" && i + 1 < argc) ui_save = argv[++i];
+            else if (std::string(argv[i]) == "--ui-save-out" && i + 1 < argc) ui_save_out = argv[++i];
             else if (std::string(argv[i]) == "--ui-encounter" && i + 1 < argc) {
                 std::string v = argv[++i];
                 size_t c = v.find(':');
@@ -2241,7 +2279,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::vector<Screen> intro = {title, cred, menu};
-        if (!run_ui(dir, intro, ui_save, ui_keys, shot, ui_enc_count, ui_enc_hp)) return 1;
+        if (!run_ui(dir, intro, ui_save, ui_keys, shot, ui_enc_count, ui_enc_hp, ui_save_out)) return 1;
         return 0;
     }
 
