@@ -1553,6 +1553,29 @@ struct TrainResult {
 TrainResult train_character(SaveGame& sg, int char_idx, int payer_idx, int hp_gain,
                             CombatRng* rng = nullptr);
 
+// --- House of Trades (A)nother language (image 0x8E9E..0x9E58) --------------
+// The House teaches the first language the character does not yet know.  It
+// scans the eight language flags char[+0x7a+n] (n=0..7, Common..Magic) for the
+// first zero (0x8EC4..0x8EF6); if none is free the scholar already "has great
+// command of all languages".  The cost is (n+1)*10 gold (0x8F6E..0x8F8E), paid
+// up front from a chosen payer via pay_gold (0xbdec).  After payment the learn
+// succeeds iff the character's Concentration skill (+0x2b) >= rand(100) (0..99,
+// 0x9D73..0x9DB8); on success the flag char[+0x7a+n] is set to 1 (0x9dcc).  The
+// gold is spent even when the roll fails (payment precedes the roll).  Success
+// line: "<name> is now able to <language>"; failure: the engine's shared
+// "<name> fails on learning the spells through insufficient concentration!".
+struct LearnLanguageResult {
+    bool ok = false;          // learned (flag set)
+    bool full = false;        // no free language slot
+    bool gold_short = false;  // payer could not cover the fee
+    bool failed = false;      // concentration roll failed (gold still spent)
+    int slot = -1;            // language index taught (0..7)
+    uint32_t cost = 0;
+    int roll = 0;             // the rand(100) value used
+};
+LearnLanguageResult learn_language(SaveGame& sg, int char_idx, int payer_idx,
+                                   CombatRng* rng = nullptr, int roll = -1);
+
 // Load GAMES/GAMEn; ok is false only if the file is too short or the header is
 // not the expected magic.
 SaveGame load_save(const std::string& path);

@@ -1041,6 +1041,35 @@ TrainResult train_character(SaveGame& sg, int char_idx, int payer_idx, int hp_ga
     return res;
 }
 
+LearnLanguageResult learn_language(SaveGame& sg, int char_idx, int payer_idx,
+                                   CombatRng* rng, int roll) {
+    // House of Trades (A)nother language (image 0x8E9E..0x9E58).
+    LearnLanguageResult res;
+    if (char_idx < 0 || char_idx >= (int)sg.chars.size()) return res;
+    SaveChar& c = sg.chars[char_idx];
+    if (!c.present) return res;
+    uint8_t* b = c.raw.data();
+    int slot = -1;
+    for (int n = 0; n < 8; ++n)
+        if (b[kCharSeed7a + n] == 0) { slot = n; break; }
+    if (slot < 0) { res.full = true; return res; }
+    res.slot = slot;
+    res.cost = (uint32_t)(slot + 1) * 10;
+    SaveChar& payer = (payer_idx >= 0 && payer_idx < (int)sg.chars.size())
+                          ? sg.chars[payer_idx] : c;
+    if (!pay_gold(payer, (int)res.cost)) { res.gold_short = true; return res; }
+    CombatRng local;
+    CombatRng& R = rng ? *rng : local;
+    res.roll = (roll >= 0) ? roll : R.below(100);
+    if ((int)b[kCharSkillConcentration2b] >= res.roll) {
+        b[kCharSeed7a + slot] = 1;
+        res.ok = true;
+    } else {
+        res.failed = true;
+    }
+    return res;
+}
+
 std::string use_item_effect(SaveChar& c, int item_index) {
     const ItemRecord* it = item_by_index(item_index);
     if (!it) return "";

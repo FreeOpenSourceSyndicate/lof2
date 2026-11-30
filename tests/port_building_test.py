@@ -823,6 +823,72 @@ def check_sell_auto() -> int:
     return 0
 
 
+def check_learn_language() -> int:
+    # --house-language N PAYER --house-language-roll R applies learn_language
+    # (image 0x8E9E..0x9E58): first free +0x7a slot, cost (slot+1)*10, pay up
+    # front, then Concentration(+0x2b) >= rand(100) decides; success sets
+    # +0x7a+n = 1.  Failure still spends the gold (payment precedes the roll).
+    src = idx = None
+    for cand in (GAME4, GAME2):
+        if not os.path.exists(cand):
+            continue
+        a = bytearray(open(cand, "rb").read())
+        for i in range(6):
+            r = a[4 + i * 410:4 + (i + 1) * 410]
+            if r[0]:
+                src, idx = cand, i
+                break
+        if idx is not None:
+            break
+    if idx is None:
+        print("port_building_test: SKIP learn-language (no char)")
+        return 0
+    base = 4 + idx * 410
+    a[base + 0x7a] = 0                                    # free language slot 0
+    a[base + 0x2b] = 80                                   # Concentration
+    for k in range(4):
+        a[base + 0x72 + k] = (100 >> (8 * k)) & 0xff      # 100 gold
+    KS = 0x2e3a
+    acc = 1
+    for i in range(KS):
+        c = a[i] if a[i] else 1
+        acc = ((acc + c) if i % 2 == 0 else (acc ^ c)) & 0xFFFFFFFF
+    for i in range(4):
+        a[KS + i] = (acc >> (8 * i)) & 0xff
+    inp = "/tmp/learn_lang_in.sav"
+    open(inp, "wb").write(a)
+
+    def run(roll):
+        out = "/tmp/learn_lang_out.sav"
+        p = subprocess.run([os.path.join(ROOT, "lof"), "--dir", GAME, "--headless",
+                            "--house-language", str(idx + 1), str(idx + 1),
+                            "--house-language-roll", str(roll),
+                            "--save", inp, "--amulet-out", out],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return p, out
+
+    p, out = run(10)   # success: 10 <= 80
+    if p.returncode != 0:
+        print("port_building_test: FAIL learn-language rc=%d %r"
+              % (p.returncode, p.stderr.decode()))
+        return 1
+    r2 = open(out, "rb").read()[base:base + 410]
+    g1 = r2[0x72] | (r2[0x73] << 8) | (r2[0x74] << 16) | (r2[0x75] << 24)
+    if r2[0x7a] != 1 or g1 != 90 or b"is now able to" not in p.stdout:
+        print("port_building_test: FAIL learn-language success flag=%d gold=%d %r"
+              % (r2[0x7a], g1, p.stdout.strip()))
+        return 1
+    p, out = run(99)   # fail: 99 > 80, gold still spent, flag stays 0
+    r2 = open(out, "rb").read()[base:base + 410]
+    g1 = r2[0x72] | (r2[0x73] << 8) | (r2[0x74] << 16) | (r2[0x75] << 24)
+    if r2[0x7a] != 0 or g1 != 90:
+        print("port_building_test: FAIL learn-language fail flag=%d gold=%d"
+              % (r2[0x7a], g1))
+        return 1
+    print("port_building_test: ok learn-language (slot0 10g; fail keeps gold spent)")
+    return 0
+
+
 def check_learn_magic() -> int:
     # --learn-magic N --learn-capacity C applies learn_spells (image 0x9B7C..):
     # sets +0x6a = C, fills slots +0x142+2s = kBase[school]+s, bumps +0x2b;
@@ -900,6 +966,7 @@ def main() -> int:
     rc |= check_sell_mechanic()
     rc |= check_sell_auto()
     rc |= check_learn_magic()
+    rc |= check_learn_language()
     rc |= check_time_tick()
     rc |= check_use_effect()
     rc |= check_cast_effect()

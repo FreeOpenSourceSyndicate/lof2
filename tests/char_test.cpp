@@ -1357,6 +1357,37 @@ static void test_equip_item() {
     printf("char_test: equip ok (toggle + no-equip NSC)\n");
 }
 
+static void test_learn_language() {
+    // House (A)nother language (0x8E9E..0x9E58): first free +0x7a slot, cost
+    // (slot+1)*10, pay first, then Concentration(+0x2b) >= rand(100) decides.
+    SaveGame g;
+    g.chars.resize(kSaveCharCount);
+    SaveChar& c = g.chars[0];
+    c.present = 1; c.raw[0] = 1; c.name = "Lara";
+    c.raw[kCharSkillConcentration2b] = 50;
+    c.raw[kCharGold72] = 100;  // payer = self
+    auto gold = [&](SaveChar& s) { return s.raw[kCharGold72] | (s.raw[kCharGold72 + 1] << 8); };
+    // slot 0, cost 10; roll 30 <= 50 -> success, flag set, gold 100->90.
+    LearnLanguageResult r = learn_language(g, 0, 0, nullptr, 30);
+    assert(r.ok && r.slot == 0 && r.cost == 10 && !r.failed);
+    assert(c.raw[kCharSeed7a + 0] == 1 && gold(c) == 90);
+    // slot 1, cost 20; roll 60 > 50 -> fail, gold still spent, flag stays 0.
+    LearnLanguageResult r2 = learn_language(g, 0, 0, nullptr, 60);
+    assert(r2.failed && r2.slot == 1 && r2.cost == 20);
+    assert(c.raw[kCharSeed7a + 1] == 0 && gold(c) == 70);
+    // all eight known -> full (no charge).
+    for (int n = 0; n < 8; ++n) c.raw[kCharSeed7a + n] = 1;
+    LearnLanguageResult r3 = learn_language(g, 0, 0, nullptr, 0);
+    assert(r3.full);
+    // payer short of the fee -> gold_short, no change.
+    SaveChar& d = g.chars[1];
+    d.present = 1; d.raw[0] = 1; d.name = "Poor";
+    d.raw[kCharGold72] = 5;  // < 10
+    LearnLanguageResult r4 = learn_language(g, 1, 1, nullptr, 0);
+    assert(r4.gold_short && d.raw[kCharSeed7a + 0] == 0 && gold(d) == 5);
+    printf("char_test: learn_language ok (slot/cost, concentration, full, gold)\n");
+}
+
 static void test_world_tick() {
     // world_tick: clock phase +1 wrap >7->0 (0x25C01), timer +0x57=4, MP regen
     // max(1,MPmax>>3) clamped, HP unchanged (docs/notes-clock.md).
@@ -2239,6 +2270,7 @@ int main(int argc, char** argv) {
     test_recruit_join();
     test_is_nsc();
     test_equip_item();
+    test_learn_language();
     test_rest_effect();
     test_temple_heal();
     test_temple_revive();

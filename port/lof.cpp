@@ -2135,6 +2135,9 @@ int main(int argc, char** argv) {
     int house_train_do = 0;         // 1-based char for --house-train (full gate)
     int house_train_payer = 0;      // 1-based payer for --house-train
     int house_train_hp = 5;         // HP gain roll for --house-train
+    int house_lang_do = 0;          // 1-based char for --house-language
+    int house_lang_payer = 0;       // 1-based payer for --house-language
+    int house_lang_roll = -1;       // rand(100) for --house-language (0..99; -1 = RNG)
     int sell_do = 0;               // 1-based char for --sell
     int sell_slot = 0;             // 0-based inventory slot to sell
     int sell_manual_price = 0;     // gold the item sells for (--sell)
@@ -2226,6 +2229,13 @@ int main(int argc, char** argv) {
             house_train_do = atoi(argv[++i]);
             house_train_payer = atoi(argv[++i]);
             house_train_hp = atoi(argv[++i]);
+        }
+        else if (std::string(argv[i]) == "--house-language" && i + 2 < argc) {
+            house_lang_do = atoi(argv[++i]);
+            house_lang_payer = atoi(argv[++i]);
+        }
+        else if (std::string(argv[i]) == "--house-language-roll" && i + 1 < argc) {
+            house_lang_roll = atoi(argv[++i]);
         }
         else if (std::string(argv[i]) == "--sell" && i + 3 < argc) {
             sell_do = atoi(argv[++i]);
@@ -2724,6 +2734,42 @@ int main(int argc, char** argv) {
                nm.c_str(), tr.level.new_level);
         for (auto& s : tr.level.improved)
             printf("%s profits from training.\n%s improves!\n", nm.c_str(), s.c_str());
+        return 0;
+    }
+    if (house_lang_do > 0) {
+        SaveGame sg;
+        bool have_sg = false;
+        if (!save.empty()) { sg = load_save(save); have_sg = sg.ok; }
+        if (!have_sg) { fprintf(stderr, "lof: --house-language needs a valid --save\n"); return 1; }
+        if (house_lang_do - 1 < 0 || house_lang_do - 1 >= (int)sg.chars.size() ||
+            sg.chars[house_lang_do - 1].present == 0) {
+            fprintf(stderr, "lof: --house-language %d: no such character\n", house_lang_do);
+            return 1;
+        }
+        LearnLanguageResult lr = learn_language(sg, house_lang_do - 1,
+                                                house_lang_payer - 1, nullptr,
+                                                house_lang_roll);
+        if (!amulet_out.empty() &&
+            !write_save_file(amulet_out, build_save(sg))) {
+            fprintf(stderr, "lof: cannot write %s\n", amulet_out.c_str());
+            return 1;
+        }
+        const std::string& nm = sg.chars[house_lang_do - 1].name;
+        std::vector<std::string> langs = language_names();
+        std::string lname = (lr.slot >= 0 && lr.slot < (int)langs.size())
+                                ? langs[lr.slot] : "";
+        if (lr.full) {
+            printf("lof: %s has great command of all languages that we teach, "
+                   "send another scholar.\n", nm.c_str());
+        } else if (lr.gold_short) {
+            printf("lof: cannot afford %u gold to teach %s a language\n",
+                   lr.cost, nm.c_str());
+        } else if (lr.ok) {
+            printf("lof: %s is now able to %s.\n", nm.c_str(), lname.c_str());
+        } else {
+            printf("lof: %s fails on learning the spells through insufficient "
+                   "concentration!\n", nm.c_str());
+        }
         return 0;
     }
     if (time_tick_n > 0) {
