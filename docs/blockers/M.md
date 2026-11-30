@@ -21,6 +21,7 @@ work.
 |----|--------------|-------------|----------|--------|------------|
 | BLK-M001 | M (maintainer) | Maintainer | Medium | Resolved | — |
 | BLK-M002 | M (maintainer) | Maintainer | Low | **Open — maintainer research, NOT external**: both residues (status-block value drawer; which `+0x18` value selects the gender-variant profession table) are derivable by further disassembly/oracle work | — |
+| BLK-M003 | M (maintainer) | Maintainer | Medium | **Open — maintainer research**: the producer of `es:[0x259]` (encounter-group index) and the NSC0n selection roll are not located statically; needs a runtime `LOF_WATCH` trace | — |
 
 ---
 
@@ -117,3 +118,31 @@ engine draw.
 The dynamic time-of-day line also differs (the GAME2 save says "Evening", the
 oracle was captured at "Midnight!") — that is correct save-derived behaviour, not
 a blocker (same as the play screen).
+
+## BLK-M003 — Outdoor wandering-encounter spawn producer not located
+
+- **Blocked lane:** M (maintainer)
+- **Responsible:** Maintainer
+- **Priority:** Medium
+- **Status:** Open
+- **Dependencies:** —
+
+**Description.** P-4's only remaining item is the outdoor random encounter: as
+the party walks the wilderness the engine advances the map clock and (per
+`docs/notes-clock.md`) spawns wandering groups from `SYST\NSC0%ld` (image
+`0x44e73`, ds `0x8653`).  The consumer reads the group index from
+`es:[bx+0x259]` (notes-clock.md, update 2026-11-26), but the **producer** — the
+code that writes `es:[0x259]` (the RNG-seeded "which group, when" roll) — and the
+NSC0n selection roll have **not been located**.  The `SYST\NSC0%ld` format string
+has no direct `mov ax,<ds>`/`push` reference (it is likely computed at run time),
+so static string-ref navigation does not reach the routine.
+
+**What would unblock it.** A runtime trace: drive the emulator into the
+wilderness (the slot-2 save is `DNGS/DNG10`) and move; `LOF_WATCH` on the cell
+`[0x259]` (or its segment) to catch the writing `cs:ip`, then transcribe the roll
+(`rand` seed from the INT 1Ah clock, the per-step/per-tick chance, the NSC0n
+index selection).  The clock tick itself is modelled (`world_tick()`); only the
+spawn roll is missing.  Because the seed is the BIOS timer the encounter is
+non-deterministic, so the port can reproduce the *mechanism*, not a fixed
+sequence.  (Town-exit + overworld movement themselves are DONE — `--walk` moves
+the party in `DNGS/DNG10`.)
