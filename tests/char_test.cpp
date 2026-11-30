@@ -1530,6 +1530,7 @@ static void test_rest_effect() {
     assert((a.raw[kCharHpCur22] | (a.raw[kCharHpCur22 + 1] << 8)) == 30);
     assert(a.raw[kCharMagCur69] == 16);
     assert(a.raw[kCharRations70] == 0);  // no rations option
+    assert(g.time_of_day == 2);          // clock advance: Early morning (0x871A)
 
     // Out-of-action countdown: 2 -> 1 -> 0 clears status +0x1f and +0x4b.
     SaveChar& o = g.chars[1];

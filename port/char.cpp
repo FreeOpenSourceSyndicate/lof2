@@ -539,6 +539,12 @@ void rest_party(SaveGame& g, bool with_rations) {
         // cast count from the spell's data byte 9.
         refresh_spell_casts(c);
     }
+    // Clock advance (image 0x871A..0x8725): the rest wakes the party in the
+    // Early morning -- time-of-day phase = 2, sub-phase 0 ([0x3b0c]=2,[0x3b0e]=0).
+    const int tidx = (int)kSaveTimeOfDay - (int)kSaveCharsEnd;
+    if (tidx >= 0 && (size_t)(tidx + 4) <= g.world.size())
+        wr32(g.world.data(), tidx, 2);
+    g.time_of_day = 2;
 }
 
 void world_tick(SaveGame& g) {
