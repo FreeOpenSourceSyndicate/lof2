@@ -163,3 +163,34 @@ decides *when*, and the NSC0n selection — i.e. the **caller** of this fill
 routine (its `push bp;mov bp,sp` prologue is not in `[0x27700,0x27A40]`, so it
 starts earlier or is a far entry). The distributed *pacing* confirmation stays
 OT-006 (owner-deferred).
+
+**Progress 2026-11-30 (deeper decode — encounter machinery mapped).** Using the
+1 MB `LOF_DUMP` (image↔linear is NOT one offset — multi-segment EXE; disassemble
+at *linear* addresses) plus `LOF_I21`:
+- **Encounter table** = `0x468E:0x259`, 3 records × 0x48 (group `+0`, count
+  `+0x04`, a derived byte `+0x03`, HP word `+0x09`, …).
+- **Fill routine** entry = `cs 0x313F, ip 0x63DA` (linear `0x377CA`): allocs 0x140
+  stack, inits an 18-entry table to `0xFF`, fills slots 0..2 from a caller table.
+- **Three direct callers** (`lcall 0x313f,0x63da`): **A** @ linear `0x28061`
+  (arg 0; gates on `es:[bx+0x1b]==4` (profession), `es:[bx+0x1f]<=3`,
+  `es:[bx+0x17]>=2` (level), `es:[0xafc4]:[0x258]!=0`); **B** @ `0x2A0BC` (arg 1;
+  per-member `0x2b93:0x46`+`0x313f:0xde2`, then fill, then `0x313f:0x6c24`);
+  **C** @ `0x2A2DC` (arg 1; matches `es:[0xafc8]:[0x4612]` against a dword table
+  `es:[bx+0x3dea]/[0x3dec]` in `[0xafe6]`, clearing hits to `0xFFFF`, then fill).
+- **The spawn reads `SYST\NSC00`** at instr **6,850,039** (`LOF_I21`), building the
+  name in buffer `0x468e:0x408a` and opening via `119D:2BF5`; `SYST\SNSC` (the
+  class table) is read at instr 13,606.
+- **Message formatter** `cs 0x313F, ip 0x7860` (linear `0x38C50`) formats the
+  encounter text into `0x468e:0x408a` (via `0x3f1e:0x1bde`) and prints it (via
+  `0x119d:0x16a8`).
+- **Tooling note:** `LOF_WATCH` reports `ip` *after* the instruction (the group
+  write shows `313F:677F` but is really `313F:677A`).
+
+**Remaining (why "completion" is still open):** the per-tick chance / `rand`
+seed use and the *timer* that invokes the encounter routines — callers B/C's
+routine (`29E3:0008`) and A's (`2806:0001`) have **no direct/near call sites and
+no static far-pointer table entry**, i.e. they are dispatched through a
+**runtime-computed far call** that static dump analysis cannot follow; the
+`LOF_TRACE_BT` frame chain at the fill was unreliable (return IP landed
+mid-instruction). Closing needs a careful runtime stack trace at `29E3:0008`
+(capture `ss:sp` at entry). Pacing stays OT-006.  A first such entry-stack trace (`LOF_TRACE_IP=0x29E38`) caught the chain in flight: the running routine returns to **`313F:1386`**, and the frame chain is `3A8D:0B49 ← 3F1E:00B4` — so the encounter driver is reached via `3F1E:00B4 → 3A8D:0B49 → 313F:1386 → (cs 0x1DAF encounter routine)`. Following `313F:1386` and `3A8D:0B49` upward is the concrete next step to reach the per-tick roll/timer.
