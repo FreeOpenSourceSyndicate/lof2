@@ -2633,3 +2633,23 @@ changes no save field, so it is out of `use_item_effect`'s domain (tracked):
   potions (poison); exploration self-applies (already done).
 * **Death mask** (effect 17): the quest-cell activation (`[0x5efe]`/`[0x3b18]`)
   is a runtime quest flag, not in the save; elsewhere "has no effect" (done).
+
+### P-7 emporium sell/repair — investigation start (2026-11-30)
+
+The emporium **(B)uy** is decoded at image `0x63f4` (see AGENTS.md).  Starting the
+**(S)ell/(R)epair** decode, a probe of the image-`0xab6c` function (clean prologue
+`55 8b ec`) shows it is **NOT** the emporium: it scans the party for an *empty*
+slot, lists candidates under keys `'1'..'8'` with a `'C'` cancel, and on pick
+copies a full `0x19a`-byte character record into the empty slot and sets
+`present=1` (`0xb185..0xb1bc`) — i.e. a **recruit / add-character** flow (it also
+has a "was caught trying to fraud … life sentence" branch for a `0xfc` condition
+byte).  The helper `0x212f:0x92d4` (image `0x2a5c4`) that flow calls is a
+"find the member holding an item with this name" search (returns the member index
+or `0xffff`), not a sell-price routine.
+
+So the (S)ell/(R)epair handlers must be decoded from the emporium function around
+the `0x63f4` buy code, **not** `0xab6c` (the earlier "sell price at 0xb122" note
+is misleading — that address is inside the recruit flow).  Next: find the
+emporium option dispatch (B/S/R/G/C) near `0x63xx`, then the sell-price (charisma
+haggling) and repair-cost formulas, then implement `sell_item()`/`repair_item()`
+mirroring `buy_item()`.
