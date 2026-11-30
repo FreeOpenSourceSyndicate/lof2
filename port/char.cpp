@@ -1132,6 +1132,35 @@ std::string use_item_effect(SaveChar& c, int item_index) {
     }
 }
 
+UseArtefactResult use_artefact(SaveChar& c, int item_index) {
+    UseArtefactResult r;
+    if (item_index == 37 || item_index == 39) {  // Torch / Lantern (image 0xdcb1)
+        auto slot_of = [&](int idx) -> int {
+            for (int s = 0; s < 48; s++)
+                if (c.raw[kCharInv82 + s * 4] == idx) return s;
+            return -1;
+        };
+        if (slot_of(36) < 0) {                 // Tinderbox
+            r.needs_tinderbox = true;
+            r.msg = "needs a tinderbox.";
+            return r;
+        }
+        int oil = slot_of(38);                 // Flask of oil
+        if (oil < 0) {
+            r.needs_oil = true;
+            r.msg = "needs a bottle of oil to fill the lantern.";
+            return r;
+        }
+        remove_item(c, oil);                   // consume one Flask of oil
+        r.ok = true;
+        r.consumed_oil = true;
+        r.msg = "make light...";
+        return r;
+    }
+    r.not_modelled = true;
+    return r;
+}
+
 bool joint_deposit(SaveGame& g, int target) {
     uint32_t total = 0;
     for (auto& c : g.chars)

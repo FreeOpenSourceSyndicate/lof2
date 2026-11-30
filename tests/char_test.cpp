@@ -1293,6 +1293,27 @@ static void test_combine_item() {
     assert(d.raw[kCharInv82 + e*4] == 94);
 }
 
+static void test_use_artefact() {
+    // Exploration 'u' path (image 0xdcb1): lantern(39) needs tinderbox(36) +
+    // flask of oil(38); with both it consumes one flask of oil.
+    SaveChar c{}; c.present = 1;
+    give_item(c, 39); give_item(c, 36); give_item(c, 38);
+    UseArtefactResult r = use_artefact(c, 39);
+    assert(r.ok && r.consumed_oil);
+    bool oil = false;
+    for (int i = 0; i < (int)kCharInvCount; i++)
+        if (c.raw[kCharInv82 + i * 4] == 38) oil = true;
+    assert(!oil);
+    // Missing tinderbox -> "needs a tinderbox.".
+    SaveChar d{}; d.present = 1; give_item(d, 39); give_item(d, 38);
+    UseArtefactResult rd = use_artefact(d, 39);
+    assert(rd.needs_tinderbox && !rd.ok);
+    // Missing oil -> "needs a bottle of oil to fill the lantern.".
+    SaveChar e{}; e.present = 1; give_item(e, 39); give_item(e, 36);
+    UseArtefactResult re = use_artefact(e, 39);
+    assert(re.needs_oil && !re.ok);
+}
+
 static void test_recruit_join() {
     // 0x1D99A full NSC init: present=1 + class fields from the SNSC 40-byte stats
     // block; per-character stats (+0x44..) stay 0 (the `??` sheet).  Verified
@@ -2267,6 +2288,7 @@ int main(int argc, char** argv) {
     test_remove_sell();
     test_world_tick();
     test_combine_item();
+    test_use_artefact();
     test_recruit_join();
     test_is_nsc();
     test_equip_item();

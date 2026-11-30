@@ -1386,6 +1386,29 @@ bool repair_item(SaveGame& g, int char_idx, int slot, int payer_idx);
 // (removal from the slot) is the caller's job in the engine and not applied here.
 std::string use_item_effect(SaveChar& c, int item_index);
 
+// Exploration "use artefact" (key `u`, item dispatch at image 0xdcb1).  This is
+// a SEPARATE routine from the combat use-object dispatch (0x0E89D): it drives the
+// item-specific paths the combat dispatch never reaches.  The one transcribed
+// here is the Lantern (item 39, and Torch 37 which shares the same branch):
+//   * requires a Tinderbox (item 36) in the inventory; else the engine prints
+//     "<name> needs a tinderbox." (string 0x5be3);
+//   * requires a Flask of oil (item 38); else "<name> needs a bottle of oil to
+//     fill the lantern." (string 0x5bf6);
+//   * with both present it consumes one Flask of oil (remove_item) and lights
+//     the area (" make light...", string 0x60e4 -- a transient render state, not
+//     a save field).
+// Other artefact paths (combine, the +0x1a==6 speed effect, etc.) are documented
+// in docs/notes-b.md but not modelled here.
+struct UseArtefactResult {
+    bool ok = false;             // the artefact produced its effect
+    bool consumed_oil = false;   // a Flask of oil was removed
+    bool needs_tinderbox = false;
+    bool needs_oil = false;
+    bool not_modelled = false;   // item has a use-artefact path not yet transcribed
+    std::string msg;             // engine message (without the leading name)
+};
+UseArtefactResult use_artefact(SaveChar& c, int item_index);
+
 // Apply a spell's effect (dispatch on its data byte 8) to one character, as the
 // combat cast routine's effect handlers do.  Returns a short description, or ""
 // when the effect is not a single-character effect (visual/global, party-wide,

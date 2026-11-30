@@ -2536,3 +2536,32 @@ gate to open, which shipped data never does.  `B` (`0x12846`/`0x13D7D`/
 every shipped encounter; `combat_test::test_round` pins `!row.p && !row.b`.
 Documented, not guessed — the failure mode to avoid is fabricating a formula for
 a path with no oracle.
+
+## Exploration "use artefact" (key `u`) — item dispatch (2026-11-30)
+
+The in-game `u` command prints "who should use an artefact (1-6)?" (string
+`ds:0x6074`, drawn at image `0xf3c3`) and dispatches on the **item index**
+(`[bp+0xa]`), not the effect byte.  This is a SEPARATE routine from the combat
+use-object dispatch (`0x0E89D`), which is why effect 34 looked "unhandled": the
+combat dispatch returns 0 for it, but the exploration routine handles it.
+
+Item dispatch (image `0xdcb1`): `0x25`=Torch (37) and `0x27`=Lantern (39) share
+the light branch `0xdccf`; other items go to `0xdf73` (effect 15 -> the combine
+handler `0x0DF7E`; effect 40 -> `0x0E1BC`; else the per-item chains at `0xe13a`,
+`0xe1b0`, `0xe268`, `0xe3a6`, ... ending in "is not useful in this situation."
+(string `ds:0x5c52`) for items the engine does not use).
+
+**Lantern / Torch branch (`0xdccf`..`0xdf6b`):**
+1. Find **Tinderbox** (item `0x24`=36) in the character's 48 slots.  Absent ->
+   prints "<name> needs a tinderbox." (string `ds:0x5be3`) and returns.
+2. Find **Flask of oil** (item `0x26`=38).  Absent (and the item's `+0x1a` pair
+   byte == 0x26) -> "<name> needs a bottle of oil to fill the lantern."
+   (string `ds:0x5bf6`) and returns.
+3. Both present -> `remove_item` (`0x212f:0x7b6e`) consumes one Flask of oil
+   (`0xdf6b`), then the item's effect path lights the area (" make light...",
+   string `ds:0x60e4`; the lantern's `+0x18` spell is 7 "Permanent light").  The
+   light is a transient render state, not a save field.
+
+`port/char.cpp::use_artefact()` reproduces steps 1-3 (oil consumption + the two
+"needs a ..." messages); `lof --use-artefact N ITEM --save S --amulet-out O`
+applies it and writes a sealed save; pinned by `char_test::test_use_artefact`.

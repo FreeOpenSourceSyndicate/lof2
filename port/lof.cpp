@@ -2146,6 +2146,8 @@ int main(int argc, char** argv) {
     int buy_item_idx = 0;           // item index to buy
     int use_do = 0;                 // 1-based char for --use
     int use_item_idx = 0;           // item index to use
+    int artefact_do = 0;            // 1-based char for --use-artefact
+    int artefact_item = 0;          // item index to use as an artefact
     int cast_do = 0;                // 1-based target char for --cast
     int cast_spell = 0;             // 1-based spell index to cast
     int spells_do = 0;              // 1-based char for --spells
@@ -2234,6 +2236,10 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--use" && i + 2 < argc) {
             use_do = atoi(argv[++i]);
             use_item_idx = atoi(argv[++i]);
+        }
+        else if (std::string(argv[i]) == "--use-artefact" && i + 2 < argc) {
+            artefact_do = atoi(argv[++i]);
+            artefact_item = atoi(argv[++i]);
         }
         else if (std::string(argv[i]) == "--cast" && i + 2 < argc) {
             cast_do = atoi(argv[++i]);
@@ -2600,6 +2606,38 @@ int main(int argc, char** argv) {
         }
         fprintf(stderr, "lof: character %d bought '%s' for %d gold (gold now %u)\n",
                 buy_do, it->name.c_str(), price, char_gold(sg.chars[buy_do - 1]));
+        return 0;
+    }
+    if (artefact_do > 0) {
+        SaveGame sg;
+        bool have_sg = false;
+        if (!save.empty()) { sg = load_save(save); have_sg = sg.ok; }
+        if (!have_sg) { fprintf(stderr, "lof: --use-artefact needs a valid --save\n"); return 1; }
+        if (amulet_out.empty()) { fprintf(stderr, "lof: --use-artefact needs --amulet-out\n"); return 1; }
+        if (artefact_do - 1 < 0 || artefact_do - 1 >= (int)sg.chars.size() ||
+            sg.chars[artefact_do - 1].present == 0) {
+            fprintf(stderr, "lof: --use-artefact %d: no such character\n", artefact_do);
+            return 1;
+        }
+        const ItemRecord* it = item_by_index(artefact_item);
+        if (!it) { fprintf(stderr, "lof: --use-artefact: no such item %d\n", artefact_item); return 1; }
+        SaveChar& c = sg.chars[artefact_do - 1];
+        UseArtefactResult r = use_artefact(c, artefact_item);
+        if (r.not_modelled) {
+            fprintf(stderr, "lof: item %d ('%s'): use-artefact path not modelled\n",
+                    artefact_item, it->name.c_str());
+            return 1;
+        }
+        if (!r.ok) {
+            fprintf(stderr, "lof: %s %s\n", c.name.c_str(), r.msg.c_str());
+            return 1;
+        }
+        if (!write_save_file(amulet_out, build_save(sg))) {
+            fprintf(stderr, "lof: cannot write %s\n", amulet_out.c_str());
+            return 1;
+        }
+        fprintf(stderr, "lof: %s used '%s': %s%s\n", c.name.c_str(), it->name.c_str(),
+                r.msg.c_str(), r.consumed_oil ? " (consumed a Flask of oil)" : "");
         return 0;
     }
     if (use_do > 0) {

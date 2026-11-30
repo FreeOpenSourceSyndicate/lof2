@@ -105,8 +105,11 @@ How to use each section:
   poison state (`0xEBE4`/`0xECE2`).  Live play grounds one more: **34 (lantern)**
   — using a lantern with a flask of oil and a tinderbox consumed the oil and
   printed "… make light…" (the lantern's `+0x18` spell index 7 is "Permanent
-  light").  Effects the engine never compares (5, 7, 35, 37, …) keep purely
-  descriptive labels.
+  light").  **Decoded 2026-11-30:** effect 34 IS handled — not in the combat
+  use dispatch `0x0E89D` but in the exploration *use-artefact* routine (key `u`,
+  item dispatch image `0xdcb1`): it needs a Tinderbox (36) + a Flask of oil (38)
+  and consumes the oil (`docs/notes-b.md`).  Effects the engine never compares
+  (5, 7, 35, 37, …) keep purely descriptive labels.
 - **Why unclear:** for the values the engine **never** compares, the label is a
   grouping of the item table by effect (effect 5 = "Crystal ball", effect 8 =
   "Antimagic ring", …) — the engine stores no effect-name table, so those strings
