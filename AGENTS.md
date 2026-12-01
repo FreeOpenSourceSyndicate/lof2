@@ -208,6 +208,8 @@ Both accept `--dir DIR`, `--headless`, `--shot FILE.png` (for verification).
 `--screen CRED`, `--screen UP/MSCR`, `--screen EGA/UP/MENU`), `--play SUB/DPNNN`
 (compose the in-game play screen, see below), `--encounter`, `--decision`,
 `--round-result`, `--fight` (resolve one derived combat round, see below),
+`--automap [--save GAMEn]` (render a functional top-down map viewer over the
+save's dungeon — party-centred grid with the wandering figures, P-19),
 `--ui` (run the interactive front-end, see below) and
 `--shot-frame N` (which frame of the intro sequence `--shot` captures;
 default = last).
@@ -507,6 +509,16 @@ Progress:
       `0x15852`).  `P`/`B` are still parameters — GUESSWORK G-012.
       Guarded by `tests/combat_test.cpp` (`make test`) and
       `tests/port_fight_test.py`.
+- [x] Wandering monsters + automap (P-33/34/35 + P-19).  The decoded spawn
+      (uniform random **tile-0** cell, retry-until-open) and movement (random
+      N/E/S/W, blocked by walls and doors 7/8, retry <=250, one cell per party
+      step) are implemented in `port/monster.{h,cpp}` (`spawn_monsters`,
+      `move_monster`) and pinned by `tests/monster_test.cpp` (`make test`).  The
+      figures are 8x8 `EGA/UP/UP00..UP0A` sprites (UP03 = grey).  `lof --automap
+      [--save GAMEn]` renders a FUNCTIONAL party-centred map viewer (grid of
+      tiles + party + figures) — `tests/port_automap_test.py` (`make
+      golden-port`).  Still open: the exact sprite automap + item triggers
+      (P-38), the spawn-record source (P-36) and in-game wiring (P-37).
 
 ### Font / text rendering (decoded)
 

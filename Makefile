@@ -53,6 +53,7 @@ golden-port:
 	python3 tests/port_walk_test.py
 	python3 tests/port_dungeon_view_test.py
 	python3 tests/port_vor_test.py
+	python3 tests/port_automap_test.py
 
 # The drop-in must run with the original EXEs absent (hard constraint #1).
 golden-noexe:
@@ -74,7 +75,7 @@ check:
 # --- Native drop-in (the deliverable) -------------------------------------
 # These binaries re-implement the engine and read the game data files; they do
 # NOT run LOF.EXE / VOR.EXE.
-PORT_SRC  = port/gfx.cpp port/lof.cpp port/vor.cpp
+PORT_SRC  = port/gfx.cpp port/lof.cpp port/vor.cpp port/monster.cpp
 PORT_CFLAGS = -O2 -std=c++17 -Wall -Wextra -Wno-unused-parameter -I port
 PORT_SDL_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null)
 PORT_SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null)
@@ -85,8 +86,8 @@ endif
 
 port: lof vor
 
-lof: port/lof.cpp port/gfx.cpp port/data.cpp port/screens.cpp port/font.cpp port/char.cpp port/dungeon.cpp port/combat.cpp port/gfx.h port/data.h port/screens.h port/font.h port/char.h port/dungeon.h port/combat.h
-	$(CXX) $(PORT_CFLAGS) -o $@ port/lof.cpp port/gfx.cpp port/data.cpp port/screens.cpp port/font.cpp port/char.cpp port/dungeon.cpp port/combat.cpp $(PORT_LIBS)
+lof: port/lof.cpp port/gfx.cpp port/data.cpp port/screens.cpp port/font.cpp port/char.cpp port/dungeon.cpp port/combat.cpp port/monster.cpp port/gfx.h port/data.h port/screens.h port/font.h port/char.h port/dungeon.h port/combat.h port/monster.h
+	$(CXX) $(PORT_CFLAGS) -o $@ port/lof.cpp port/gfx.cpp port/data.cpp port/screens.cpp port/font.cpp port/char.cpp port/dungeon.cpp port/combat.cpp port/monster.cpp $(PORT_LIBS)
 
 vor: port/vor.cpp port/gfx.cpp port/screens.cpp port/font.cpp port/gfx.h port/screens.h port/font.h
 	$(CXX) $(PORT_CFLAGS) -o $@ port/vor.cpp port/gfx.cpp port/screens.cpp port/font.cpp $(PORT_LIBS)
