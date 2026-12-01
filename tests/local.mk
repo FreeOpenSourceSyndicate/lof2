@@ -56,11 +56,18 @@ TELEPORT_EVENT_TEST = python3 tests/teleport_event_test.py
 # dispatcher's callers for a whole session.
 TARGET_CONVENTION_TEST = python3 tests/target_convention_test.py
 
+# (Maintainer — wandering monsters) the derived spawn/move model: spawn on open
+# (tile-0) cells, wander without entering walls/doors, deterministic per seed.
+MONSTER_TEST = $(CXX) -O2 -std=c++17 -Wall -Wextra -Wno-unused-parameter -I port \
+    -o monster_test tests/monster_test.cpp port/monster.cpp port/dungeon.cpp port/gfx.cpp port/char.cpp port/data.cpp && \
+    ./monster_test game/DNGS; rc=$$?; rm -f monster_test; exit $$rc
+
 LOCAL_TEST_CMDS = \
     ( $(DUNGEON_TEST) ) && \
     ( $(CHAR_TEST) ) && \
     ( $(EGA_DECODE_TEST) ) && \
     ( $(COMBAT_TEST) ) && \
+    ( $(MONSTER_TEST) ) && \
     ( $(TARGET_CONVENTION_TEST) ) && \
     ( $(EVENT_FIRE_TEST) ) && \
     ( $(ANSWER_PATH_TEST) ) && \
