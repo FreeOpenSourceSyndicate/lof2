@@ -208,8 +208,9 @@ Both accept `--dir DIR`, `--headless`, `--shot FILE.png` (for verification).
 `--screen CRED`, `--screen UP/MSCR`, `--screen EGA/UP/MENU`), `--play SUB/DPNNN`
 (compose the in-game play screen, see below), `--encounter`, `--decision`,
 `--round-result`, `--fight` (resolve one derived combat round, see below),
-`--automap [--save GAMEn]` (render a functional top-down map viewer over the
-save's dungeon — party-centred grid with the wandering figures, P-19),
+`--map-item [--save GAMEn] [--nr N]` (the map-item text screen: "This map is
+nearly the same as the map in Nr.N in the handbook." + "(C)ontinue" over the
+play screen, P-19),
 `--ui` (run the interactive front-end, see below) and
 `--shot-frame N` (which frame of the intro sequence `--shot` captures;
 default = last).
@@ -514,11 +515,14 @@ Progress:
       N/E/S/W, blocked by walls and doors 7/8, retry <=250, one cell per party
       step) are implemented in `port/monster.{h,cpp}` (`spawn_monsters`,
       `move_monster`) and pinned by `tests/monster_test.cpp` (`make test`).  The
-      figures are 8x8 `EGA/UP/UP00..UP0A` sprites (UP03 = grey).  `lof --automap
-      [--save GAMEn]` renders a FUNCTIONAL party-centred map viewer (grid of
-      tiles + party + figures) — `tests/port_automap_test.py` (`make
-      golden-port`).  Still open: the exact sprite automap + item triggers
-      (P-38), the spawn-record source (P-36) and in-game wiring (P-37).
+      figures are 8x8 `EGA/UP/UP00..UP0A` sprites (UP03 = grey).  The original
+      has NO live automap; map items (effect 39) print a handbook-reference
+      TEXT ("This map is nearly the same as the map in Nr.N in the handbook."
+      + "(C)ontinue"), reproduced by `lof --map-item` (`tests/port_map_item_test.py`).
+      The real GRAPHICAL automap is the CRYSTAL BALL (effect 5) scry — a 15x15
+      tile map at `0x3a8d:0x1722/0x1f2e` — not yet implemented (P-38).  Still
+      open: the scry automap (P-38), the spawn-record source (P-36) and in-game
+      wiring (P-37).
 
 ### Font / text rendering (decoded)
 
@@ -706,7 +710,7 @@ base **0x3C820** (`ds:off` = image `0x3C820+off`).
 | `D` | Dismiss companion ("remove from the team") | 0x212f:0x3862 |
 | `F` | Fix (blacksmith repair) | 0x212f:0x2cfc |
 | `L` | Lay a trap | 0x212f:0x28fa |
-| `M` | Map (crystal ball scry, P-19) | 0x2a7d:0x1722 |
+| `M` | Map (crystal-ball **scry** — requires a crystal ball in the party; the scry itself is `0x3a8d:0x1722/0x1f2e`, a 15x15 tile map window; `0x2a7d:0x1722` is only the find-item check) | 0x2a7d:0x1722 |
 | `O` | Open file/menu (save/load/monitor/graphics) | 0x2a7d:0xdec |
 | `P` | Pick lock (thief) | 0x212f:0x32d8 |
 | `R` | Rest ("How long should they rest?") | 0x212f:0x3de8 |

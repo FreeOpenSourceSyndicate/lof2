@@ -53,7 +53,7 @@ golden-port:
 	python3 tests/port_walk_test.py
 	python3 tests/port_dungeon_view_test.py
 	python3 tests/port_vor_test.py
-	python3 tests/port_automap_test.py
+	python3 tests/port_map_item_test.py
 
 # The drop-in must run with the original EXEs absent (hard constraint #1).
 golden-noexe:

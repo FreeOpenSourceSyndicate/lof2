@@ -1144,8 +1144,11 @@ std::string use_item_effect(SaveChar& c, int item_index) {
               // not a save field) and prints "You cover your ears whilst seeing
               // stars before your eyes." (0x5b8c, handler 0xdd52).  Not consumed.
         return "covers their ears whilst seeing stars before their eyes";
-    case 5:   // Crystal ball: a scry display (0x2a7d:0x1722 / 0x1f2e) then "The
+    case 5:   // Crystal ball: a scry MAP display (0x3a8d:0x1722 / 0x1f2e -- a 15x15
+              // tile window around the party cell, es:[0x3824]/36) then "The
               // Crystal ball goes blank." (0x5bc6, 0xdd8d).  Transient; reusable.
+              // NOTE: the earlier note cited 0x2a7d:0x1722/0x1f2e -- that segment
+              // is the find-item helper / load-menu draw, NOT the scry.
         return "gazes into the crystal ball, which goes blank";
     case 16:  // Papyrus scroll (class 6 = a map) / Mithril ball (class 10).  Class 6
               // runs the map display (0xe3b1); other classes print the engine's

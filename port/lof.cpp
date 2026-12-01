@@ -2144,74 +2144,41 @@ static bool walk_loop(const std::string& dir, const std::string& save,
     return true;
 }
 
-// A functional top-down map viewer (P-19).  The engine's exact automap draws the
-// dungeon as EGA/UP sprite slots (R3/R4/R5 + the cs slot tables + the [0xb106]
-// cell list); that sprite system is not reproduced here.  This renders the SAME
-// dungeon the party stands in as a party-centred grid so the layout, the party
-// and the wandering figures are visible -- a representation, not the engine's
-// pixel-exact automap (see the P-19 note in docs/PLAN.md).
-//   colours: open(0)=black, wall=light gray(7), door=brown(6), event=blue(9),
-//            other terrain / out-of-range=dark gray(8); figures=light gray(7);
-//            party=white(15).
-static bool compose_automap_screen(const std::string& dir, const SaveGame& sg,
-                                   bool have_sg, Screen& s, std::string& err) {
-    if (!have_sg) { err = "automap needs a valid --save"; return false; }
-    const uint16_t location = save_location(sg);
-    Dungeon d;
-    if (!load_dungeon(dir + "/DNGS/" + dungeon_map_name(location), d, &err))
+// The map-item display (P-19).  The original has NO graphical automap: using a
+// map item prints the engine string "This map is nearly the same as the map in
+// Nr.%ld in the handbook." + "(C)ontinue" over the play screen (the crystal ball
+// prints "The Crystal ball goes blank." instead).  Confirmed by capturing the
+// emulator with a "Strange map" (item 143) in slot 1: black text in the right
+// column (x=139) at 8-px rows y=92/100/108, wrapped at 30 cells, with
+// "(C)ontinue" at y=124.  The handbook number is the engine's duplicate-match
+// index (1..6); a parameter here (the DNG02 save shows "Nr.2").
+static bool compose_map_item_screen(const std::string& dir, const SaveGame& sg,
+                                    bool have_sg, int nr, Screen& s, std::string& err) {
+    if (!compose_play_screen(dir, "", sg, have_sg, s, err, /*with_view=*/false))
         return false;
-    DungeonPos pos;
-    place_party_from_save(d, sg, pos);
-
-    s.resize(320, 200);
-    s.clear(0);
-
-    const int half = 7;                      // 15x15 cell window
-    const int cs = 9;                        // cell size (px)
-    const int span = (2 * half + 1) * cs;    // 135
-    const int x0 = (320 - span) / 2;
-    const int y0 = (200 - span) / 2 + 4;
-
-    auto fill = [&](int px, int py, int w, int h, uint8_t idx) {
-        for (int yy = 0; yy < h; ++yy)
-            for (int xx = 0; xx < w; ++xx) s.put(px + xx, py + yy, idx);
-    };
-
-    for (int dy = -half; dy <= half; ++dy) {
-        for (int dx = -half; dx <= half; ++dx) {
-            const int cx = pos.x + dx, cy = pos.y + dy;
-            const int px = x0 + (dx + half) * cs;
-            const int py = y0 + (dy + half) * cs;
-            uint8_t cell = 8;
-            if (cx >= 0 && cy >= 0 && cx < kDungeonW && cy < kDungeonH) {
-                const uint8_t t = d.tile(cx, cy);
-                if (t == 0) cell = 0;
-                else if (dungeon_is_solid_tile(t)) cell = 7;
-                else if (t == 7 || t == 8) cell = 6;
-                else if (t == 3) cell = 9;       // event / feature cell
-                else cell = 8;                    // other terrain
-            }
-            fill(px, py, cs - 1, cs - 1, cell);
+    Font box;
+    if (!box.load(dir + "/EGA/UP/CHR1", &err)) return false;
+    const std::string msg = "This map is nearly the same as the map in Nr." +
+                            std::to_string(nr) + " in the handbook.";
+    std::vector<std::string> lines;
+    std::string cur;
+    for (size_t i = 0; i < msg.size();) {
+        size_t sp = msg.find(' ', i);
+        std::string w = msg.substr(i, sp == std::string::npos ? std::string::npos : sp - i);
+        if (!cur.empty() && cur.size() + 1 + w.size() > 30) {
+            lines.push_back(cur);
+            cur = w;
+        } else {
+            if (!cur.empty()) cur += ' ';
+            cur += w;
         }
+        if (sp == std::string::npos) break;
+        i = sp + 1;
     }
-
-    // Wandering figures (grey), spawned on open cells for this map.
-    CombatRng rng;
-    rng.seed = 0x1234u + (uint32_t)location;
-    std::vector<Monster> monsters;
-    spawn_monsters(d, rng, 25, monsters);
-    for (const Monster& m : monsters) {
-        const int dx = m.x - pos.x, dy = m.y - pos.y;
-        if (dx < -half || dx > half || dy < -half || dy > half) continue;
-        const int px = x0 + (dx + half) * cs;
-        const int py = y0 + (dy + half) * cs;
-        fill(px + 2, py + 2, cs - 5, cs - 5, 7);
-    }
-
-    // Party marker at the centre cell (white cross).
-    const int px = x0 + half * cs, py = y0 + half * cs;
-    fill(px + 3, py + 1, 2, cs - 3, 15);
-    fill(px + 1, py + 3, cs - 3, 2, 15);
+    if (!cur.empty()) lines.push_back(cur);
+    int y = 92;
+    for (const auto& ln : lines) { box.draw_text(s, 139, y, ln, 0); y += 8; }
+    box.draw_text(s, 139, 124, "(C)ontinue", 0);
     return true;
 }
 
@@ -2367,7 +2334,8 @@ int main(int argc, char** argv) {
     bool charsheet_flag = false;
     int charsheet_member = 0;      // 0-based party slot for --charsheet
     bool town_flag = false;
-    bool automap_flag = false;
+    bool map_item_flag = false;
+    int map_item_nr = 2;           // handbook number shown by --map-item
     bool emporium_flag = false;
     bool emporium_buy_flag = false;
     int emporium_buy_char = 1;
@@ -2441,7 +2409,8 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--tiled") tiled = true;
         else if (std::string(argv[i]) == "--save" && i + 1 < argc) save = argv[++i];
         else if (std::string(argv[i]) == "--town") town_flag = true;
-        else if (std::string(argv[i]) == "--automap") automap_flag = true;
+        else if (std::string(argv[i]) == "--map-item") map_item_flag = true;
+        else if (std::string(argv[i]) == "--nr" && i + 1 < argc) map_item_nr = atoi(argv[++i]);
         else if (std::string(argv[i]) == "--charsheet") {
             charsheet_flag = true;
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9')
@@ -3244,13 +3213,13 @@ int main(int argc, char** argv) {
         if (!headless) present_sdl(s, "Legend of Faerghail");
         return 0;
     }
-    if (automap_flag) {
+    if (map_item_flag) {
         std::string err;
         SaveGame sg;
         bool have_sg = false;
         if (!save.empty()) { sg = load_save(save); have_sg = sg.ok; }
         Screen s;
-        if (!compose_automap_screen(dir, sg, have_sg, s, err)) {
+        if (!compose_map_item_screen(dir, sg, have_sg, map_item_nr, s, err)) {
             fprintf(stderr, "lof: %s\n", err.c_str());
             return 1;
         }
